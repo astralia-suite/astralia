@@ -4,7 +4,54 @@
 shopt -s extglob
 command -v fd >/dev/null && command -v fzf >/dev/null || exit 1
 
-fzf() { command fzf --cycle "$@"; }
+# app lines are "Name<TAB>Terminal<TAB>Exec<TAB>Id": show and match the name only
+fzf() { command fzf --cycle --delimiter='\t' --with-nth=1 "$@"; }
+
+# visit counts, shared with astralia-shell's launcher: "app:<id>" or "file:<path>", TAB, count
+visits=${XDG_STATE_HOME:-$HOME/.local/state}/astralia-shell/launcher_visits
+
+# record <key>: bump its visit count
+record() {
+  mkdir -p "${visits%/*}" && touch "$visits"
+  awk -F'\t' -v k="$1" 'NF >= 2 { if ($1 == k) { $2++; f = 1 } print $1 "\t" $2 } END { if (!f) print k "\t1" }' \
+    "$visits" > "$visits.tmp" && mv "$visits.tmp" "$visits"
+}
+
+# rank <query>: order app and path lines like astralia-shell's launcher: apps, dirs, then files;
+# within each, more visits, then a better name match, then the name
+rank() {
+  awk -v q="$(trim "${1,,}")" -v vf="$visits" '
+    function min(a, b) { return a < b ? a : b }
+    # the first part scores like an app name; each later part adds for ending near the name end
+    function score(name, np, P,   i, idx, cur, s) {
+      if (name == "" || np == 0) return -1
+      cur = 1
+      for (i = 1; i <= np; i++) {
+        idx = index(substr(name, cur), P[i]); if (!idx) return -1
+        idx += cur - 1
+        if (i == 1) s += (idx == 1 ? 1000 : 500) - min(idx - 1, 200)
+        else s += 200 - min(length(name) - (idx - 1 + length(P[i])), 200)
+        cur = idx + length(P[i])
+      }
+      return s - min(length(name), 200) / 10
+    }
+    BEGIN {
+      while ((getline l < vf) > 0) if (split(l, kv, "\t") >= 2) V[kv[1]] = kv[2] + 0
+      A[1] = q
+      # file queries split on "*" into parts a name must contain in order
+      if (index(q, "*")) { n = split(q, raw, "*"); for (i = 1; i <= n; i++) if (raw[i] != "") F[++nf] = raw[i] }
+      else { F[1] = q; nf = 1 }
+    }
+    index($0, "\t") {
+      split($0, f, "\t"); name = tolower(f[1])
+      printf "0\t%d\t%f\t%s\t%s\n", V["app:" f[4]], score(name, 1, A), name, $0; next
+    }
+    {
+      name = $0; sub(/\/+$/, "", name); sub(/.*\//, "", name); name = tolower(name)
+      printf "%d\t%d\t%f\t%s\t%s\n", ($0 ~ /\/$/ ? 1 : 2), V["file:" $0], score(name, nf, F), name, $0
+    }
+  ' | LC_ALL=C sort -t $'\t' -k1,1n -k2,2nr -k3,3gr -k4,4 | cut -f5-
+}
 
 trim() {
   local s=${1##+([[:space:]])}
@@ -24,10 +71,46 @@ find_paths() {
   fi
 }
 
+# find_apps <query>: visible XDG apps whose name contains query, as "Name<TAB>Terminal<TAB>Exec<TAB>Id";
+# an id in an earlier dir hides later ones, like astralia-shell's launcher
+find_apps() {
+  local dirs=() files=() d
+  IFS=: read -ra dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  shopt -s nullglob
+  for d in "${XDG_DATA_HOME:-$HOME/.local/share}" "${dirs[@]}"; do files+=("$d"/applications/*.desktop); done
+  ((${#files[@]})) || return 0
+  awk -v q="${1,,}" '
+    function flush() {
+      if (!ok || name == "" || cmd == "" || !index(tolower(name), q)) return
+      gsub(/%%/, "\001", cmd); gsub(/%[a-zA-Z]/, "", cmd); gsub(/\001/, "%", cmd)
+      print name "\t" term "\t" cmd "\t" id
+    }
+    FNR == 1 { flush(); id = FILENAME; sub(/.*\//, "", id); ok = !seen[id]++; name = cmd = ""; term = "false"; sec = 0 }
+    { sub(/\r$/, "") }
+    /^\[/ { sec = ($0 == "[Desktop Entry]"); next }
+    !sec || !ok { next }
+    /^Name=/ && name == "" { name = substr($0, 6) }
+    /^Exec=/ { cmd = substr($0, 6) }
+    /^Terminal=/ { term = substr($0, 10) }
+    (/^Type=/ && $0 != "Type=Application") || /^(NoDisplay|Hidden)=true$/ { ok = 0 }
+    END { flush() }
+  ' "${files[@]}"
+}
+
+# run_app <line>: launch a find_apps line detached, terminal apps through astralia-open
+run_app() {
+  local term cmd id
+  IFS=$'\t' read -r _ term cmd id <<< "$1"
+  record "app:$id"
+  [[ $term == true ]] && cmd="astralia-open terminal $cmd"
+  setsid -f sh -c "$cmd" >/dev/null 2>&1
+  exit 0
+}
+
 # internal: reload source for the live search
 if [[ $1 == --list ]]; then
   q=$(trim "$2")
-  [[ -n $q ]] && { find_paths d "$q"; find_paths f "$q"; }
+  [[ -n $q ]] && { find_apps "$q"; find_paths d "$q"; find_paths f "$q"; } | rank "$q"
   exit 0
 fi
 
@@ -70,6 +153,7 @@ act() {
     action=$(printf '%s\n' "open in editor" "reveal in file manager" "open terminal here" |
       fzf --exit-0 --layout=reverse --prompt="$p > ") || exit 1
   fi
+  record "file:$p"
   case $action in
     *terminal*) cd "$dir" && exec astralia-open terminal ;;
     *file\ manager) exec astralia-open file-manager "$p" ;;
@@ -81,9 +165,11 @@ q=$(trim "$1")
 
 if [[ -z $q ]]; then
   sel=$(interactive) || exit 1
+  [[ $sel == *$'\t'* ]] && run_app "$sel"
   [[ $sel == */ ]] && { sel=$(browse "$sel") || exit 1; }
   act "$sel"
 fi
 
-dir=$(find_paths d "$q" | fzf --select-1 --exit-0 --layout=reverse) || exit 1
-act "$dir"
+sel=$({ find_apps "$q"; find_paths d "$q"; } | rank "$q" | fzf --select-1 --exit-0 --layout=reverse) || exit 1
+[[ $sel == *$'\t'* ]] && run_app "$sel"
+act "$sel"

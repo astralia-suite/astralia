@@ -3,6 +3,7 @@
 local M = {}
 
 local max_cols
+local code_opaque = false
 local scroll = {}
 local overrides = {}
 local strict = {}
@@ -48,6 +49,15 @@ function M.toggle_strict()
     strict[ws.id] = enabled
     hl.dispatch(hl.dsp.layout("sync"))
     notify("Workspace: " .. ws.name .. "\nStrict Columns: " .. (enabled and "On" or "Off"))
+end
+
+function M.toggle_code_opacity()
+    code_opaque = not code_opaque
+    for _, w in ipairs(hl.get_windows()) do
+        if w.class:lower():find("cod[ei]") then
+            hl.dispatch(hl.dsp.window.set_prop({ window = "address:" .. w.address, prop = "opaque", value = code_opaque and "1" or "0" }))
+        end
+    end
 end
 
 function M.align_left()

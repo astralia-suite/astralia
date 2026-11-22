@@ -20,6 +20,7 @@ return function(V, B, T, L, Anim)
 
     -- Window states
     B.binds({}, {
+        [mod("O")] = L.toggle_code_opacity,
         [mod("F")] = L.toggle_monocle_or_maximize,
         [mod("F", "s")] = hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }),
         [mod("P")] = hl.dsp.window.pseudo(),
