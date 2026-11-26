@@ -8,4 +8,4 @@ B.setup_displays({
     { "DP-1", "2560x688@60", "5120x0", nil, 3 },
 })
 B.auto_start({ "fcitx5", "astralia", "sunshine" })
-L.register({ ["DP-3"] = 4, ["DP-2"] = 3 })
+L.register({ ["DP-3"] = 4, ["DP-2"] = 3, ["DP-4"] = 2 })
