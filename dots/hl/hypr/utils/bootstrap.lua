@@ -44,13 +44,14 @@ function B.mod(key, mods)
     return table.concat(parts, " + ")
 end
 
-function B.set_monitor(mon, mode, pos, scale, rot)
+function B.set_monitor(mon, mode, pos, scale, rot, bitdepth)
     hl.monitor({
         output = mon or "",
         mode = mode or "preferred",
         position = pos or "auto",
         scale = scale or 1,
         transform = rot or 0,
+        bitdepth = bitdepth,
     })
 end
 
@@ -60,7 +61,7 @@ function B.setup_displays(monitors, wpm)
     if monitors then
         for _, monitor in ipairs(monitors) do
             table.insert(monitor_names, monitor[1])
-            B.set_monitor(monitor[1], monitor[2], monitor[3], monitor[4], monitor[5])
+            B.set_monitor(monitor[1], monitor[2], monitor[3], monitor[4], monitor[5], monitor[6])
         end
     else
         for _, mon in ipairs(hl.get_monitors()) do
