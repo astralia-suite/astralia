@@ -112,14 +112,6 @@ local function clear_state()
     Command("rm"):arg({ "-f", path }):status()
 end
 
-local function is_wayland()
-    local wd = os.getenv("WAYLAND_DISPLAY")
-    return wd ~= nil and wd ~= ""
-end
-
-local function copy_tool()
-    return is_wayland() and "wl-copy" or "xclip"
-end
 
 local function clip_copy(paths)
     local lines = {}
@@ -128,21 +120,7 @@ local function clip_copy(paths)
     end
     local data = table.concat(lines, "\r\n")
 
-    local cmd
-    if is_wayland() then
-        cmd = Command("wl-copy"):arg({ "--type", "text/uri-list", "--", data })
-    else
-        -- xclip reads the selection from stdin and forks to serve it; feed it via sh
-        -- and detach its stdout so nothing waits on the backgrounded owner.
-        cmd = Command("sh"):arg({
-            "-c",
-            'printf "%s" "$1" | xclip -selection clipboard -t text/uri-list -i >/dev/null',
-            "sh",
-            data,
-        })
-    end
-
-    local status, err = cmd:status()
+    local status, err = Command("wl-copy"):arg({ "--type", "text/uri-list", "--", data }):status()
     if not status then
         return false, err
     end
@@ -151,18 +129,12 @@ end
 
 local function clip_paste()
     for _, t in ipairs({ "text/uri-list", "text/plain" }) do
-        local cmd
-        if is_wayland() then
-            cmd = Command("wl-paste"):arg({ "--no-newline", "--type", t })
-        else
-            cmd = Command("xclip"):arg({ "-selection", "clipboard", "-o", "-t", t })
-        end
-        local output = cmd:output()
+        local output = Command("wl-paste"):arg({ "--no-newline", "--type", t }):output()
         if output and output.status.success then
             return output.stdout or "", nil
         end
     end
-    -- ponytail: on failure we can't tell "clipboard empty" from "wl-paste/xclip
+    -- ponytail: on failure we can't tell "clipboard empty" from "wl-paste
     -- missing"; treat both as empty. The copy path already surfaces a missing binary.
     return "", nil
 end
@@ -189,7 +161,7 @@ local function copy_or_cut(action)
     write_mode(action == "cut" and "cut" or "copy")
     local ok, err = clip_copy(norm)
     if not ok then
-        notify("error", copy_tool() .. " failed: " .. tostring(err), 3)
+        notify("error", "wl-copy failed: " .. tostring(err), 3)
         return
     end
 

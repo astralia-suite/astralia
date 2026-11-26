@@ -12,7 +12,7 @@ THEME="Keqing"
 THEMES="$ROOT/system/themes"
 SESSION_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/astralia/session"
 
-SESSIONS=(hl i3 sj)
+SESSIONS=(hl sj)
 ALL_MODULES=(sudo font cursor gtk bin vscode yazi zen zram ramfs grub)
 
 source "$ROOT/setup/lib/gpu.sh"
@@ -191,7 +191,7 @@ _clear_conflicts() { # <pkg dir> <target>: move aside whatever blocks the packag
             mv -f "$t" "$t.bak"
             moved "backed up $(short "$t") -> ${t##*/}.bak"
         fi
-    done < <(find "$src" \( -name .git -o -name device \) -prune -o -type f -print0)
+    done < <(find "$src" -name .git -prune -o -type f -print0)
 }
 
 _stow_pkg() { # <pkg dir> <target> [stow args…]: stow one package, listing the new links
@@ -217,24 +217,12 @@ _stow_pkg() { # <pkg dir> <target> [stow args…]: stow one package, listing the
 
 _stow_remove() { # <session>: unstow a session and drop the folders it leaves empty
     local s=$1 cfg="$HOME_T/.config" d l out
-    _unlink "$cfg/$s/local"
     out=$(stow -d "$ROOT/dots" -t "$cfg" -D -v "$s" 2>&1)
     while IFS= read -r l; do del "$(short "$cfg/$l")"; done < <(sed -n 's/^UNLINK: //p' <<<"$out")
     for d in "$ROOT/dots/$s"/*/; do
         d="$cfg/$(basename "$d")"
         if [[ -d "$d" ]]; then find "$d" -depth -type d -empty -delete; fi
     done
-}
-
-_link_device() { # <session>: link ~/.config/<session>/local to this host's device file, if any
-    local s=$1 lt="$HOME_T/.config/$1/local" hf
-    hf="$ROOT/dots/$s/$s/device/$(</etc/hostname)"
-    if [[ ! -f "$hf" ]]; then
-        _unlink "$lt"
-    elif [[ "$(readlink -f "$lt" 2>/dev/null)" != "$hf" ]]; then
-        ln -sfnr "$hf" "$lt"
-        add "$(short "$lt")"
-    fi
 }
 
 # Modules 
@@ -252,9 +240,8 @@ update_stow() {
     local cfg="$HOME_T/.config" p
     _prune_dead_links "$cfg"
     mkdir -p "$cfg"
-    for p in common "$arg"; do _stow_pkg "$ROOT/dots/$p" "$cfg" --ignore=/device; done
+    for p in common "$arg"; do _stow_pkg "$ROOT/dots/$p" "$cfg"; done
     _stow_pkg "$ROOT/home" "$HOME_T"
-    _link_device "$arg"
 }
 
 update_sudo() {
