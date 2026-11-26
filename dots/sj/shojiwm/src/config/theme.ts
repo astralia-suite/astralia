@@ -17,6 +17,10 @@ export const theme: ThemeColors = {
   text: "#F0ECF8",
 };
 
+// Super+O toggles this to force code-oss fully opaque, mirroring Hyprland's
+// L.toggle_code_opacity. Starts translucent, like Hyprland.
+export const codeOpaque = signal(false);
+
 // Tiled-window borders. The shell replaces them over IPC (`theme.borders`)
 // to follow the wallpaper palette; a reload starts from these defaults.
 export const borderColors = signal({

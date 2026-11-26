@@ -20,7 +20,7 @@ import "./config/ipc";
 import "./config/dock";
 import "./config/keybinds";
 import "./config/events";
-import { theme, borderColors } from "./config/theme";
+import { theme, borderColors, codeOpaque } from "./config/theme";
 import {
   WINDOW_STATE_RECT,
   WINDOW_STATE_MINIMIZE_VISUAL_IDLE,
@@ -102,9 +102,12 @@ COMPOSITOR.window.composition = (window: WaylandWindow) => {
           : borderColors().inactive,
   );
 
+  // appId → opacity. Same class Hyprland's toggle_code_opacity matches.
   const WINDOW_OPACITY_RULES: Record<string, number> = {
-    "code-oss": 0.7,
+    "com.microsoft.VSCode": 0.7,
   };
+  const ruleOpacity = (appId: string | null | undefined) =>
+    WINDOW_OPACITY_RULES[appId ?? ""];
 
   // Windows in WINDOW_OPACITY_RULES blend via a post-hoc compositor `opacity`,
   // not native surface alpha, so they don't generate the client repaint damage
@@ -117,7 +120,7 @@ COMPOSITOR.window.composition = (window: WaylandWindow) => {
     input: backdropSource(),
     capturePadding: 24,
     invalidate:
-      window.appId() && window.appId()! in WINDOW_OPACITY_RULES
+      ruleOpacity(window.appId()) !== undefined
         ? { kind: "always" }
         : { kind: "on-source-damage-box", damagePadding: 8 },
     pipeline: [
@@ -131,7 +134,8 @@ COMPOSITOR.window.composition = (window: WaylandWindow) => {
   // than baking in an incorrect ruleOpacity from the first composition pass.
   const effectiveOpacity = computed(
     () =>
-      workspaceOpacity() * (WINDOW_OPACITY_RULES[window.appId() ?? ""] ?? 1),
+      workspaceOpacity() *
+      (codeOpaque() ? 1 : (ruleOpacity(window.appId()) ?? 1)),
   );
 
   var innerComponents = <ClientWindow />;

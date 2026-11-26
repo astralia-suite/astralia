@@ -2,6 +2,7 @@ import { COMPOSITOR } from "shoji_wm";
 import { WINDOW_MANAGER } from "./wm";
 import { queueBroadcast } from "./ipc";
 import { toggleAnimations } from "../manager/window-animation";
+import { codeOpaque } from "./theme";
 
 // Notify helper, sends a 1.5s notification
 export function notify(text: string) {
@@ -69,6 +70,10 @@ COMPOSITOR.key.bind("tile-focus-down", "Super+Down", () => {
 
 COMPOSITOR.key.bind("window-monocle-toggle", "Super+F", () => {
   WINDOW_MANAGER.toggleMonocle();
+});
+
+COMPOSITOR.key.bind("code-opacity-toggle", "Super+O", () => {
+  codeOpaque.value = !codeOpaque.peek();
 });
 
 COMPOSITOR.key.bind("window-close", "Super+W", () => {

@@ -23,7 +23,6 @@ return function(V, B, T, L, Anim)
         [mod("O")] = L.toggle_code_opacity,
         [mod("F")] = L.toggle_monocle_or_maximize,
         [mod("F", "s")] = hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }),
-        [mod("P")] = hl.dsp.window.pseudo(),
         [mod("V")] = hl.dsp.window.float({ action = "toggle" }),
     })
 
