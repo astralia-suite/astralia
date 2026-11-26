@@ -6,7 +6,9 @@ _aur() {
     elif command -v yay &>/dev/null; then h=yay
     else echo "_aur: neither paru nor yay is installed" >&2; return 127
     fi
-    "$h" "-${1^}" "${@:2}"
+    # capitalize the first letter (syu -> -Syu) in a way both bash and zsh accept
+    local op=$1; shift
+    "$h" "-$(printf %s "${op%"${op#?}"}" | tr a-z A-Z)${op#?}" "$@"
 }
 
 _aur_flags=(

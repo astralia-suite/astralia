@@ -174,7 +174,7 @@ _prune_dead_links() { # <config dir>: remove dangling links that point into this
         [[ "$(realpath -m "$(dirname "$t")/$(readlink "$t")")" == "$ROOT"/* ]] || continue
         rm -f "$t"
         del "dead link $(short "$t")"
-    done < <(find "$1" "$HOME_T/.bashrc" "$HOME_T/.gtkrc-2.0" "$HOME_T/.Xresources" -xtype l -print0 2>/dev/null)
+    done < <(find "$1" "$HOME_T/.bashrc" "$HOME_T/.bash_profile" "$HOME_T/.zshrc" "$HOME_T/.zprofile" "$HOME_T/.gtkrc-2.0" "$HOME_T/.Xresources" -xtype l -print0 2>/dev/null)
     find "$1" -depth -type d -empty -delete 2>/dev/null || true
 }
 
@@ -492,7 +492,7 @@ update_grub() {
 }
 
 update_symlinks() {
-    local dirs=(/usr/bin /usr/local/bin /usr/share/applications "$HOME_T/.config" "$HOME_T/.bashrc" "$HOME_T/.gtkrc-2.0")
+    local dirs=(/usr/bin /usr/local/bin /usr/share/applications "$HOME_T/.config" "$HOME_T/.bashrc" "$HOME_T/.bash_profile" "$HOME_T/.zshrc" "$HOME_T/.zprofile" "$HOME_T/.gtkrc-2.0")
     local all_broken=() dir broken depth reply
     for dir in "${dirs[@]}"; do
         depth=(-maxdepth 1)

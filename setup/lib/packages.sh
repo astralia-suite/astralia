@@ -69,6 +69,8 @@ CLI_PKGS=(
     yazi
     zoxide
     bash-completion
+    zsh
+    zsh-autosuggestions
 )
 
 DEV_PKGS=(
