@@ -4,7 +4,8 @@ sort_by = "extension"
 show_hidden = true
 
 [tasks]
-image_bound = [10000, 10000]
+image_bound = [0, 0]
+image_alloc = 0
 
 [opener]
 edit = [{ run = 'astralia-open editor %s', orphan = true, for = "unix" }]
