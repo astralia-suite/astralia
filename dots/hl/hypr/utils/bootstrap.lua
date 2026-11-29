@@ -12,13 +12,22 @@ end
 
 function B.assign_workspaces(monitor_names, wpm)
     wpm = wpm or B.WPM
+    local connected = {}
+    for _, mon in ipairs(hl.get_monitors()) do
+        connected[mon.name] = true
+    end
+    -- Persist only groups whose monitor is connected; absent groups would otherwise pile onto a live one.
     for mon_idx, monitor_name in ipairs(monitor_names) do
         local base = (mon_idx - 1) * wpm
         for i = 1, wpm do
-            hl.workspace_rule({ workspace = base + i, monitor = monitor_name, persistent = true })
+            hl.workspace_rule({ workspace = base + i, monitor = monitor_name, persistent = connected[monitor_name] or false })
         end
     end
 end
+
+-- Re-evaluate persistence on hotplug.
+hl.on("monitor.added", function() hl.exec_cmd("hyprctl reload") end)
+hl.on("monitor.removed", function() hl.exec_cmd("hyprctl reload") end)
 
 function B.auto_start(cmds)
     return hl.on("hyprland.start", function()
