@@ -104,7 +104,7 @@ COMPOSITOR.window.composition = (window: WaylandWindow) => {
 
   // appId → opacity. Same class Hyprland's toggle_code_opacity matches.
   const WINDOW_OPACITY_RULES: Record<string, number> = {
-    "com.microsoft.VSCode": 0.7,
+    "code-oss": 0.7,
   };
   const ruleOpacity = (appId: string | null | undefined) =>
     WINDOW_OPACITY_RULES[appId ?? ""];

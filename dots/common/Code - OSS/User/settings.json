@@ -8,8 +8,6 @@
     "[tex]": {
         "editor.defaultFormatter": "James-Yu.latex-workshop"
     },
-    "animations.Active": "Indent",
-    "animations.Install-Method": "Custom CSS and JS",
     "chat.disableAIFeatures": true,
     "chat.fontFamily": "ComicShannsMono Nerd Font",
     "chat.tips.enabled": false,
@@ -80,9 +78,8 @@
     "terminal.integrated.stickyScroll.enabled": false,
     "update.showReleaseNotes": false,
     "vscode_custom_css.imports": [
-        "file:///home/keqingsimp/.config/Code/ui.css",
-        "file:///home/keqingsimp/.config/Code/script.js",
-        "file:///home/keqingsimp/.vscode/extensions/brandonkirbyson.vscode-animations-2.0.9/dist/updateHandler.js"
+        "file:///home/keqingsimp/.config/Code - OSS/ui.css",
+        "file:///home/keqingsimp/.config/Code - OSS/script.js"
     ],
     "window.commandCenter": false,
     "window.menuBarVisibility": "toggle",
@@ -122,7 +119,6 @@
     "workbench.tips.enabled": false,
     "workbench.welcomePage.experimentalOnboarding": false,
     "workbench.welcomePage.walkthroughs.openOnInstall": false,
-    "animations.Enabled": true,
     "workbench.iconTheme": "symbols",
     "claudeCode.hideOnboarding": true,
     "jupyter.askForKernelRestart": false

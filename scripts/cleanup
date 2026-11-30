@@ -53,7 +53,7 @@ log "Cleaning application-specific bloat..."
 # Suppress errors in case the user hasn't run the app yet and the dir doesn't exist
 rm -rf "$HOME/.config/discord/"{Cache,Code\ Cache}/* 2>/dev/null
 rm -rf "$HOME/.config/teams-for-linux/Partitions"/* 2>/dev/null
-rm -rf "$HOME/.config/Code/"{CachedData,User/WorkspaceStorage,logs}/* 2>/dev/null
+rm -rf "$HOME/.config/Code - OSS/"{CachedData,User/WorkspaceStorage,logs}/* 2>/dev/null
 
 # ==========================================
 # CLEAN DEVELOPMENT CACHES

@@ -95,9 +95,9 @@ if declare -f install_compositor >/dev/null; then
     install_compositor
 fi
 
-if command -v code &>/dev/null; then
-    step "Installing VS Code extensions"
-    sed 's/^/--install-extension\n/' "$S/extensions.txt" | xargs -d '\n' code
+if command -v code-oss &>/dev/null; then
+    step "Installing Code - OSS extensions"
+    sed 's/^/--install-extension\n/' "$S/extensions.txt" | xargs -d '\n' code-oss
 fi
 
 step "Configuring git"

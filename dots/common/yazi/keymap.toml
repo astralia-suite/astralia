@@ -16,7 +16,7 @@ desc = "Toggle current panel"
 [[mgr.prepend_keymap]]
 on = "<A-c>"
 run = "shell 'exec astralia-open editor .' --orphan"
-desk = "Open current directory in VS Code"
+desk = "Open current directory in Code - OSS"
 
 [[mgr.prepend_keymap]]
 on = "<A-t>"

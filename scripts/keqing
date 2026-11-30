@@ -46,7 +46,7 @@ _help() {
 
     Commands:
         [--]help            Show this help message
-        [--]config          Open this script in VS Code
+        [--]config          Open this script in Code - OSS
         [--]omp             Open the oh-my-posh prompt
         [--]shell [args]    Forward to keqing-shell
         [--]tropes          Open the Keqing TV Tropes page

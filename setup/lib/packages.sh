@@ -73,12 +73,12 @@ CLI_PKGS=(
 
 DEV_PKGS=(
     cmake
+    code
     nodejs
     npm
 )
 
 AUR_PKGS=(
-    visual-studio-code-bin
     blesh
     zen-browser-bin
 )
