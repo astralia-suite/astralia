@@ -237,11 +237,21 @@ update_stow() {
         return 0
     fi
 
-    local cfg="$HOME_T/.config" p
+    local cfg="$HOME_T/.config" p sh l
     _prune_dead_links "$cfg"
     mkdir -p "$cfg"
     for p in common "$arg"; do _stow_pkg "$ROOT/dots/$p" "$cfg"; done
-    _stow_pkg "$ROOT/home" "$HOME_T"
+
+    # home/: common + the login shell's package (from passwd, since update itself always runs in bash)
+    sh=$(getent passwd "$USER" | cut -d: -f7)
+    sh=${sh##*/}
+    [[ -d "$ROOT/home/$sh" ]] || die "stow: no home/ package for login shell '$sh'"
+    for p in "$ROOT/home/"*/; do
+        p=$(basename "$p")
+        [[ "$p" == common || "$p" == "$sh" ]] && continue
+        while IFS= read -r l; do del "$(short "$HOME_T/$l")"; done < <(stow -d "$ROOT/home" -t "$HOME_T" -D -v "$p" 2>&1 | sed -n 's/^UNLINK: //p')
+    done
+    for p in common "$sh"; do _stow_pkg "$ROOT/home/$p" "$HOME_T"; done
 }
 
 update_sudo() {

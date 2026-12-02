@@ -28,5 +28,5 @@ zstyle ':completion:*' menu select
 [[ -r /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]] &&
   source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
 
-# 3. SHARED CONFIG (env, functions, aliases, modules, greet, starship, zoxide)
-source "$HOME/astralia-suite/astralia/shell/rc.sh"
+# 3. SHARED CONFIG (env, functions, aliases, aur/git/noglob, greet, starship, zoxide)
+source "$HOME/astralia-suite/astralia/shell/shell.sh"

@@ -37,8 +37,8 @@ bind '"\e[B":history-search-forward'
 # 3. PROMPT FALLBACK (starship replaces it when installed)
 PS1='[\u@\h \W]\$ '
 
-# 4. SHARED CONFIG (env, functions, aliases, modules, greet, starship, zoxide)
-source "$HOME/astralia-suite/astralia/shell/rc.sh"
+# 4. SHARED CONFIG (env, functions, aliases, aur/git/noglob, greet, starship, zoxide)
+source "$HOME/astralia-suite/astralia/shell/shell.sh"
 
 # Registered last so it runs first and still sees the command's real exit status
 PROMPT_COMMAND="_hist_filter${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
