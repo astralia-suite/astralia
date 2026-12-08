@@ -199,9 +199,18 @@ function M.register(cols)
                 align_shift = slack / 2
             end
 
+            -- Off-viewport windows go fully past the monitor edge, else their edge sits in gaps_out
+            -- and follow_mouse focuses them on hover, which scrolls the strip.
+            local mon = targets[1].window and targets[1].window.monitor
             for i, t in ipairs(targets) do
+                local x = ctx.area.x + align_shift + pos[i] - scroll_px
+                if mon and pos[i] + widths[i] <= scroll_px + 0.5 then
+                    x = mon.x - widths[i]
+                elseif mon and pos[i] >= scroll_px + ctx.area.w - 0.5 then
+                    x = mon.x + mon.width
+                end
                 t:place({
-                    x = ctx.area.x + align_shift + pos[i] - scroll_px,
+                    x = x,
                     y = ctx.area.y,
                     w = widths[i],
                     h = ctx.area.h,
