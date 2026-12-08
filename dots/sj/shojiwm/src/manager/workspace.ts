@@ -428,11 +428,13 @@ export class Workspace {
     return candidates[0].index - direction;
   }
 
-  public focusSelected() {
+  /** Whether there was a selected window to focus. */
+  public focusSelected(): boolean {
     const active = this.windows.find(
       (window) => window.id === this.selectedId,
     );
     active?.focus();
+    return active !== undefined;
   }
 
   public focused(): WaylandWindow | undefined {

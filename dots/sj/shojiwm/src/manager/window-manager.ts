@@ -1602,11 +1602,21 @@ export class WindowManager {
     });
     // Lets dock activation focus its own target without stomping the pan.
     if (options.focusActiveAfter !== false) {
-      toWorkspace.focusSelected();
+      this.focusAfterSwitch(fromWorkspace, toWorkspace);
     }
     this.raiseFloats(fromWorkspace);
     this.raiseFloats(toWorkspace);
     this.workspaceChangeBroadcaster?.();
+  }
+
+  // The keyboard follows a switch: the target's selected window takes it, or,
+  // on an empty workspace, the window left behind gives it up, as on Hyprland.
+  // A hidden window keeping it would also keep its pointer lock (Moonlight).
+  private focusAfterSwitch(from: Workspace, to: Workspace) {
+    if (to.focusSelected()) {
+      return;
+    }
+    from.focused()?.unfocus();
   }
 
   public current(): Workspace | undefined {
@@ -2000,7 +2010,7 @@ export class WindowManager {
         toOpacity: 1,
         visibleAfter: true,
       });
-      gesture.toWorkspace.focusSelected();
+      this.focusAfterSwitch(gesture.fromWorkspace, gesture.toWorkspace);
       this.raiseFloats(gesture.fromWorkspace);
       this.raiseFloats(gesture.toWorkspace);
       return;
