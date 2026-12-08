@@ -16,11 +16,14 @@ function B.assign_workspaces(monitor_names, wpm)
     for _, mon in ipairs(hl.get_monitors()) do
         connected[mon.name] = true
     end
-    -- Persist only groups whose monitor is connected; absent groups would otherwise pile onto a live one.
-    for mon_idx, monitor_name in ipairs(monitor_names) do
-        local base = (mon_idx - 1) * wpm
-        for i = 1, wpm do
-            hl.workspace_rule({ workspace = base + i, monitor = monitor_name, persistent = connected[monitor_name] or false })
+    -- Number groups by list order, skipping disconnected monitors, so ids stay continuous (1-5, 6-10, ...).
+    local base = 0
+    for _, monitor_name in ipairs(monitor_names) do
+        if connected[monitor_name] then
+            for i = 1, wpm do
+                hl.workspace_rule({ workspace = base + i, monitor = monitor_name, persistent = true })
+            end
+            base = base + wpm
         end
     end
 end
