@@ -29,8 +29,12 @@ function B.assign_workspaces(monitor_names, wpm)
 end
 
 -- Re-evaluate persistence on hotplug.
-hl.on("monitor.added", function() hl.exec_cmd("hyprctl reload") end)
-hl.on("monitor.removed", function() hl.exec_cmd("hyprctl reload") end)
+hl.on("monitor.added", function()
+    hl.exec_cmd("hyprctl reload")
+end)
+hl.on("monitor.removed", function()
+    hl.exec_cmd("hyprctl reload")
+end)
 
 function B.auto_start(cmds)
     return hl.on("hyprland.start", function()

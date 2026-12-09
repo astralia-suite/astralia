@@ -112,7 +112,6 @@ local function clear_state()
     Command("rm"):arg({ "-f", path }):status()
 end
 
-
 local function clip_copy(paths)
     local lines = {}
     for _, p in ipairs(paths) do

@@ -55,7 +55,11 @@ function M.toggle_code_opacity()
     code_opaque = not code_opaque
     for _, w in ipairs(hl.get_windows()) do
         if w.class == "code-oss" then
-            hl.dispatch(hl.dsp.window.set_prop({ window = "address:" .. w.address, prop = "opaque", value = code_opaque and "1" or "0" }))
+            hl.dispatch(hl.dsp.window.set_prop({
+                window = "address:" .. w.address,
+                prop = "opaque",
+                value = code_opaque and "1" or "0",
+            }))
         end
     end
 end
