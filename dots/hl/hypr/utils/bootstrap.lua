@@ -10,18 +10,25 @@ function B.binds(opts, map)
     end
 end
 
+-- A monitor is a port name ("DP-1") or a bare EDID description; ports never contain spaces.
+-- Space heuristic, switch to an explicit { desc = ... } field if a description ever lacks one.
+function B.sel(mon)
+    return mon and mon:find(" ") and "desc:" .. mon or mon
+end
+
 function B.assign_workspaces(monitor_names, wpm)
     wpm = wpm or B.WPM
     local connected = {}
     for _, mon in ipairs(hl.get_monitors()) do
         connected[mon.name] = true
+        connected[mon.description] = true
     end
     -- Number groups by list order, skipping disconnected monitors, so ids stay continuous (1-5, 6-10, ...).
     local base = 0
     for _, monitor_name in ipairs(monitor_names) do
         if connected[monitor_name] then
             for i = 1, wpm do
-                hl.workspace_rule({ workspace = base + i, monitor = monitor_name, persistent = true })
+                hl.workspace_rule({ workspace = base + i, monitor = B.sel(monitor_name), persistent = true })
             end
             base = base + wpm
         end
@@ -62,7 +69,7 @@ end
 
 function B.set_monitor(mon, mode, pos, scale, rot, bitdepth)
     hl.monitor({
-        output = mon or "",
+        output = B.sel(mon) or "",
         mode = mode or "preferred",
         position = pos or "auto",
         scale = scale or 1,

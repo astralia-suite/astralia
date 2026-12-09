@@ -10,9 +10,10 @@ local strict = {}
 local monocle = {}
 local align = {}
 
-local function resolve_max_cols(cols, mon_name)
+-- Keys may be a port name ("DP-3") or a bare EDID description.
+local function resolve_max_cols(cols, mon)
     if type(cols) == "table" then
-        return cols[mon_name] or 1
+        return mon and (cols[mon.name] or cols[mon.description]) or 1
     end
     return cols or 1
 end
@@ -33,7 +34,7 @@ function M.bump(delta)
     if not ws or not mon then
         return
     end
-    local current = overrides[ws.id] or resolve_max_cols(max_cols, mon.name)
+    local current = overrides[ws.id] or resolve_max_cols(max_cols, mon)
     local new_val = math.max(1, math.min(6, current + delta))
     overrides[ws.id] = new_val
     hl.dispatch(hl.dsp.layout("sync"))
@@ -156,8 +157,8 @@ function M.register(cols)
             end
 
             local ws_id = targets[1].window and targets[1].window.workspace and targets[1].window.workspace.id
-            local mon_name = targets[1].window and targets[1].window.monitor and targets[1].window.monitor.name
-            local cols = (ws_id and overrides[ws_id]) or resolve_max_cols(max_cols, mon_name)
+            local cols = (ws_id and overrides[ws_id])
+                or resolve_max_cols(max_cols, targets[1].window and targets[1].window.monitor)
 
             local is_strict = ws_id and strict[ws_id]
 

@@ -133,8 +133,6 @@ local function clip_paste()
             return output.stdout or "", nil
         end
     end
-    -- ponytail: on failure we can't tell "clipboard empty" from "wl-paste
-    -- missing"; treat both as empty. The copy path already surfaces a missing binary.
     return "", nil
 end
 
@@ -200,9 +198,6 @@ local function paste()
         return
     end
 
-    -- ponytail: pastes originating from a GUI file manager are always treated as
-    -- copy; their cut markers are per-manager (x-kde-cutselection,
-    -- x-special/nautilus-clipboard, ...). Add per-manager probes only if it bites.
     local mode = read_mode()
     local dest = normalize_path(CURRENT_CWD())
     local cmd = (mode == "cut") and "mv" or "cp"
