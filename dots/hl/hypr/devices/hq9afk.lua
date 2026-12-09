@@ -23,7 +23,14 @@ B.setup_displays({
     { "HDMI-A-1", "1920x1080@60", "0x0" },
     { "DP-3", "5120x1440@120", "-1600x-1440", nil, nil, 10 },
     { "DP-2", "3440x1440@120", "-760x-2880" },
-    { "DP-1", "2560x688@60", has_dp3 and "3520x-1440" or "1920x0", nil, 3 },
+})
+
+B.set_monitor("DP-1", "2560x688@60", has_dp3 and "3520x-1440" or "1920x0", nil, 3)
+hl.workspace_rule({
+    workspace = "name:HYTE",
+    monitor = "DP-1",
+    default = true,
+    persistent = true,
 })
 
 B.auto_start({
