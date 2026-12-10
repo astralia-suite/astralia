@@ -10,10 +10,18 @@ function B.binds(opts, map)
     end
 end
 
--- A monitor is a port name ("DP-1") or a bare EDID description; ports never contain spaces.
--- Space heuristic, switch to an explicit { desc = ... } field if a description ever lacks one.
+-- A port name ("DP-1") or an EDID description
+-- A connected description resolves to its port, since touchdevice:output only matches ports
 function B.sel(mon)
-    return mon and mon:find(" ") and "desc:" .. mon or mon
+    if not (mon and mon:find(" ")) then
+        return mon
+    end
+    for _, m in ipairs(hl.get_monitors()) do
+        if m.description == mon then
+            return m.name
+        end
+    end
+    return "desc:" .. mon
 end
 
 function B.assign_workspaces(monitor_names, wpm)
@@ -23,7 +31,6 @@ function B.assign_workspaces(monitor_names, wpm)
         connected[mon.name] = true
         connected[mon.description] = true
     end
-    -- Number groups by list order, skipping disconnected monitors, so ids stay continuous (1-5, 6-10, ...).
     local base = 0
     for _, monitor_name in ipairs(monitor_names) do
         if connected[monitor_name] then
@@ -36,12 +43,11 @@ function B.assign_workspaces(monitor_names, wpm)
 end
 
 -- Re-evaluate persistence on hotplug.
-hl.on("monitor.added", function()
-    hl.exec_cmd("hyprctl reload")
-end)
-hl.on("monitor.removed", function()
-    hl.exec_cmd("hyprctl reload")
-end)
+for _, event in ipairs({ "monitor.added", "monitor.removed" }) do
+    hl.on(event, function()
+        hl.dispatch(hl.dsp.reload_config())
+    end)
+end
 
 function B.auto_start(cmds)
     return hl.on("hyprland.start", function()
