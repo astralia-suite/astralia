@@ -2,12 +2,14 @@
 
 local M = {}
 
+-- Path of the file that stores the toggle state.
 local function state_path()
     local home = os.getenv("HOME")
     local state_home = os.getenv("XDG_STATE_HOME") or (home .. "/.local/state")
     return state_home .. "/astralia/animations"
 end
 
+-- Read the saved state; defaults to enabled.
 local function read_enabled()
     local f = io.open(state_path(), "r")
     if not f then
@@ -18,6 +20,7 @@ local function read_enabled()
     return v ~= "0"
 end
 
+-- Save the state, creating its directory if needed.
 local function write_enabled(enabled)
     local path = state_path()
     os.execute("mkdir -p '" .. path:match("^(.*)/[^/]+$") .. "'")
@@ -31,10 +34,12 @@ end
 
 local enabled = read_enabled()
 
+-- Whether animations are currently enabled.
 function M.enabled()
     return enabled
 end
 
+-- Flip animations, persist the choice, and notify.
 function M.toggle()
     enabled = not enabled
     write_enabled(enabled)

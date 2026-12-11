@@ -10,7 +10,7 @@ local strict = {}
 local monocle = {}
 local align = {}
 
--- Keys may be a port name ("DP-3") or a bare EDID description.
+-- Resolve the column count for a monitor; table keys may be a port name or an EDID description.
 local function resolve_max_cols(cols, mon)
     if type(cols) == "table" then
         return mon and (cols[mon.name] or cols[mon.description]) or 1
@@ -18,16 +18,19 @@ local function resolve_max_cols(cols, mon)
     return cols or 1
 end
 
+-- Show a short desktop notification.
 local function notify(text)
     hl.exec_cmd("notify-send -t 1500 '" .. text .. "'")
 end
 
+-- Add or remove the monocle tag on a window.
 local function set_monocle_tag(addr, enabled)
     hl.dispatch(
         hl.dsp.window.tag({ window = "address:" .. addr, tag = "monocle", action = enabled and "add" or "remove" })
     )
 end
 
+-- Change the active workspace's column count by delta, clamped to 1..6.
 function M.bump(delta)
     local ws = hl.get_active_workspace()
     local mon = hl.get_active_monitor()
@@ -41,6 +44,7 @@ function M.bump(delta)
     notify("Workspace: " .. ws.name .. "\nColumns: " .. new_val)
 end
 
+-- Toggle strict columns (fixed width even with fewer windows) on the active workspace.
 function M.toggle_strict()
     local ws = hl.get_active_workspace()
     if not ws then
@@ -52,6 +56,7 @@ function M.toggle_strict()
     notify("Workspace: " .. ws.name .. "\nStrict Columns: " .. (enabled and "On" or "Off"))
 end
 
+-- Toggle forced opacity on every Code - OSS window.
 function M.toggle_code_opacity()
     code_opaque = not code_opaque
     for _, w in ipairs(hl.get_windows()) do
@@ -65,6 +70,7 @@ function M.toggle_code_opacity()
     end
 end
 
+-- Align the active workspace's columns to the left.
 function M.align_left()
     local ws = hl.get_active_workspace()
     if not ws then
@@ -75,6 +81,7 @@ function M.align_left()
     notify("Workspace: " .. ws.name .. "\nAlign: Left")
 end
 
+-- Align the active workspace's columns to the right.
 function M.align_right()
     local ws = hl.get_active_workspace()
     if not ws then
@@ -85,6 +92,7 @@ function M.align_right()
     notify("Workspace: " .. ws.name .. "\nAlign: Right")
 end
 
+-- Center the active workspace's columns.
 function M.align_center()
     local ws = hl.get_active_workspace()
     if not ws then
@@ -95,6 +103,7 @@ function M.align_center()
     notify("Workspace: " .. ws.name .. "\nAlign: Center")
 end
 
+-- Clear every per-workspace override and monocle state on the active workspace.
 function M.reset()
     local ws = hl.get_active_workspace()
     if not ws then
@@ -113,6 +122,7 @@ function M.reset()
     notify("Workspace: " .. ws.name .. "\nReset to defaults")
 end
 
+-- Toggle full-width monocle on the active window.
 local function toggle_monocle()
     local win = hl.get_active_window()
     if not win then
@@ -124,6 +134,7 @@ local function toggle_monocle()
     hl.dispatch(hl.dsp.layout("sync"))
 end
 
+-- Monocle on scrollumns workspaces, maximize elsewhere.
 function M.toggle_monocle_or_maximize()
     local win = hl.get_active_window()
     if win and win.workspace and win.workspace.tiled_layout == "lua:scrollumns" then
@@ -133,6 +144,7 @@ function M.toggle_monocle_or_maximize()
     hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
 end
 
+-- Register the scrollumns layout with per-monitor default column counts and make it the default.
 function M.register(cols)
     max_cols = cols
 

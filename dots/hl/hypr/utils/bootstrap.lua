@@ -4,14 +4,14 @@ local B = {}
 
 B.WPM = 5
 
+-- Bind every key in map to its action with shared opts.
 function B.binds(opts, map)
     for k, v in pairs(map) do
         hl.bind(k, v, opts)
     end
 end
 
--- A port name ("DP-1") or an EDID description
--- A connected description resolves to its port, since touchdevice:output only matches ports
+-- Resolve a port name or EDID description to a port (touchdevice:output only matches ports), else "desc:".
 function B.sel(mon)
     if not (mon and mon:find(" ")) then
         return mon
@@ -24,6 +24,7 @@ function B.sel(mon)
     return "desc:" .. mon
 end
 
+-- Pin WPM persistent workspaces to each connected monitor, in list order.
 function B.assign_workspaces(monitor_names, wpm)
     wpm = wpm or B.WPM
     local connected = {}
@@ -49,6 +50,7 @@ for _, event in ipairs({ "monitor.added", "monitor.removed" }) do
     end)
 end
 
+-- Run each command once on Hyprland start.
 function B.auto_start(cmds)
     return hl.on("hyprland.start", function()
         for _, cmd in ipairs(cmds) do
@@ -57,6 +59,7 @@ function B.auto_start(cmds)
     end)
 end
 
+-- Build a SUPER keybind string; mods letters c/a/s add CTRL/ALT/SHIFT.
 function B.mod(key, mods)
     mods = mods or ""
     local parts = { "SUPER" }
@@ -73,6 +76,7 @@ function B.mod(key, mods)
     return table.concat(parts, " + ")
 end
 
+-- Configure one monitor, filling unset fields with defaults.
 function B.set_monitor(mon, mode, pos, scale, rot, bitdepth)
     hl.monitor({
         output = B.sel(mon) or "",
@@ -84,6 +88,7 @@ function B.set_monitor(mon, mode, pos, scale, rot, bitdepth)
     })
 end
 
+-- Configure the given monitors (or all connected ones) and assign their workspaces.
 function B.setup_displays(monitors, wpm)
     local monitor_names = {}
 

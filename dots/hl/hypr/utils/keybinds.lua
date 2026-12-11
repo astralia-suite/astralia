@@ -1,5 +1,6 @@
 -- KEYBINDINGS
 
+-- Register every keybind; takes the shared vars and util modules from hyprland.lua.
 return function(V, B, T, L, Anim)
     local mod = B.mod
     local sh = V.shell
