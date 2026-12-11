@@ -66,7 +66,6 @@ CLI_PKGS=(
     xxhash
     yazi
     zoxide
-    bash-completion
     zsh
     zsh-autosuggestions
 )
@@ -79,6 +78,5 @@ DEV_PKGS=(
 )
 
 AUR_PKGS=(
-    blesh
     zen-browser-bin
 )

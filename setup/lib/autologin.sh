@@ -10,8 +10,8 @@ SESSION_CMD="${1:-start-hyprland}"
 TARGET_USER="$SUDO_USER"
 TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
 
-# bash login shell
-SHELL_PATH=$(command -v bash)
+# zsh login shell
+SHELL_PATH=$(command -v zsh)
 grep -qF "$SHELL_PATH" /etc/shells || echo "$SHELL_PATH" >>/etc/shells
 [[ "$(getent passwd "$TARGET_USER" | cut -d: -f7)" == "$SHELL_PATH" ]] || chsh -s "$SHELL_PATH" "$TARGET_USER"
 
