@@ -1,18 +1,21 @@
 -- TILING (native workspace/window management)
 
 local WPM = require("utils.bootstrap").WPM
+local TMP = "special:__tmp_swp"
 
 local Tiling = {}
 
-local TMP = "special:__tmp_swp"
+-- Monitors (port name or EDID description) that windows must never land on.
+local excluded = {}
+local last_allowed
 
+-- Return the active workspace id, or nil.
 local function active_ws_id()
     local ws = hl.get_active_workspace()
     return ws and ws.id
 end
 
--- Resolve a local (1..WPM) workspace number to its global id on the active monitor's group.
--- Raw global ids, special workspaces, and out-of-range values pass through unchanged.
+-- Resolve a local (1..WPM) workspace number to its global id on the active monitor; anything else passes through.
 local function resolve(id, global)
     if global then
         return id
@@ -28,6 +31,7 @@ local function resolve(id, global)
     return base + n
 end
 
+-- Move the given windows to a workspace without following them.
 local function move_all(windows, workspace)
     for _, w in ipairs(windows) do
         hl.dispatch(hl.dsp.window.move({ window = "address:" .. w.address, workspace = workspace, follow = false }))
@@ -107,11 +111,17 @@ function Tiling.sw(id, opts)
     Tiling.fw(id, opts)
 end
 
+-- Whether a monitor is in the exclusion list.
+local function is_excluded(m)
+    return m and (excluded[m.name] or excluded[m.description])
+end
+
+-- Find the nearest non-excluded monitor in a direction from the given one.
 local function adjacent_monitor(mon, dir)
     local mx, my = mon.x + mon.width / 2, mon.y + mon.height / 2
     local best, best_d
     for _, m in ipairs(hl.get_monitors()) do
-        if m.name ~= mon.name then
+        if m.name ~= mon.name and not is_excluded(m) then
             local dx, dy = (m.x + m.width / 2) - mx, (m.y + m.height / 2) - my
             local matches = (dir == "l" and dx < 0)
                 or (dir == "r" and dx > 0)
@@ -160,6 +170,37 @@ function Tiling.adaptive_move(dir)
     if target then
         hl.dispatch(hl.dsp.window.move({ monitor = target.name }))
     end
+end
+
+-- Keep windows off the given monitors: skipped by adaptive_move, new windows redirected to the last allowed one.
+function Tiling.exclude_monitors(list)
+    for _, m in ipairs(list) do
+        excluded[m] = true
+    end
+
+    hl.on("window.active", function(win)
+        if win and win.monitor and not is_excluded(win.monitor) then
+            last_allowed = win.monitor.name
+        end
+    end)
+
+    hl.on("window.open", function(win)
+        if not (win and win.address and is_excluded(win.monitor)) then
+            return
+        end
+        local target = last_allowed
+        if not target then
+            for _, m in ipairs(hl.get_monitors()) do
+                if not is_excluded(m) then
+                    target = m.name
+                    break
+                end
+            end
+        end
+        if target then
+            hl.dispatch(hl.dsp.window.move({ window = "address:" .. win.address, monitor = target }))
+        end
+    end)
 end
 
 return Tiling

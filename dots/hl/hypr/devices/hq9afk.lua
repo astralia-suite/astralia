@@ -40,6 +40,7 @@ hl.workspace_rule({
     default = true,
     persistent = true,
 })
+require("utils.tiling").exclude_monitors({ MONITORS[4] })
 
 B.auto_start({
     "fcitx5",
