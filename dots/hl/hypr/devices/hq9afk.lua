@@ -43,8 +43,9 @@ hl.workspace_rule({
 require("utils.tiling").exclude_monitors({ MONITORS[4] })
 
 B.auto_start({
-    "fcitx5",
     "astralia",
+    "fcitx5",
+    "mate",
     "sunshine",
 })
 L.register({
