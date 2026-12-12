@@ -45,7 +45,7 @@ EOF
 }
 greet() { [[ -z "$TERM_PROGRAM" && -z "$TERMINAL_EMULATOR" && -z "$NVIM" ]] && { message; fetch; }; }
 clear() { command clear 2>/dev/null || printf '\033[H\033[2J\033[3J'; greet; }
-clearpycache() { find . -type d -name "__pycache__" -exec rm -rf {} +; }
+clearpycache() { find . -path '*/miniconda3' -prune -o -type d -name "__pycache__" -exec rm -rf {} +; }
 own() { sudo chown -R $USER $1; }
 run() {
   local filename="$1" compiler="g++"
