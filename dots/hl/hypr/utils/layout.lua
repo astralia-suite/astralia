@@ -12,235 +12,235 @@ local align = {}
 
 -- Resolve the column count for a monitor; table keys may be a port name or an EDID description.
 local function resolve_max_cols(cols, mon)
-    if type(cols) == "table" then
-        return mon and (cols[mon.name] or cols[mon.description]) or 1
-    end
-    return cols or 1
+	if type(cols) == "table" then
+		return mon and (cols[mon.name] or cols[mon.description]) or 1
+	end
+	return cols or 1
 end
 
 -- Show a short desktop notification.
 local function notify(text)
-    hl.exec_cmd("notify-send -t 1500 '" .. text .. "'")
+	hl.exec_cmd("notify-send -t 1500 '" .. text .. "'")
 end
 
 -- Add or remove the monocle tag on a window.
 local function set_monocle_tag(addr, enabled)
-    hl.dispatch(
-        hl.dsp.window.tag({ window = "address:" .. addr, tag = "monocle", action = enabled and "add" or "remove" })
-    )
+	hl.dispatch(
+		hl.dsp.window.tag({ window = "address:" .. addr, tag = "monocle", action = enabled and "add" or "remove" })
+	)
 end
 
 -- Change the active workspace's column count by delta, clamped to 1..6.
 function M.bump(delta)
-    local ws = hl.get_active_workspace()
-    local mon = hl.get_active_monitor()
-    if not ws or not mon then
-        return
-    end
-    local current = overrides[ws.id] or resolve_max_cols(max_cols, mon)
-    local new_val = math.max(1, math.min(6, current + delta))
-    overrides[ws.id] = new_val
-    hl.dispatch(hl.dsp.layout("sync"))
-    notify("Workspace: " .. ws.name .. "\nColumns: " .. new_val)
+	local ws = hl.get_active_workspace()
+	local mon = hl.get_active_monitor()
+	if not ws or not mon then
+		return
+	end
+	local current = overrides[ws.id] or resolve_max_cols(max_cols, mon)
+	local new_val = math.max(1, math.min(6, current + delta))
+	overrides[ws.id] = new_val
+	hl.dispatch(hl.dsp.layout("sync"))
+	notify("Workspace: " .. ws.name .. "\nColumns: " .. new_val)
 end
 
 -- Toggle strict columns (fixed width even with fewer windows) on the active workspace.
 function M.toggle_strict()
-    local ws = hl.get_active_workspace()
-    if not ws then
-        return
-    end
-    local enabled = not strict[ws.id]
-    strict[ws.id] = enabled
-    hl.dispatch(hl.dsp.layout("sync"))
-    notify("Workspace: " .. ws.name .. "\nStrict Columns: " .. (enabled and "On" or "Off"))
+	local ws = hl.get_active_workspace()
+	if not ws then
+		return
+	end
+	local enabled = not strict[ws.id]
+	strict[ws.id] = enabled
+	hl.dispatch(hl.dsp.layout("sync"))
+	notify("Workspace: " .. ws.name .. "\nStrict Columns: " .. (enabled and "On" or "Off"))
 end
 
 -- Toggle forced opacity on every Code - OSS window.
 function M.toggle_code_opacity()
-    code_opaque = not code_opaque
-    for _, w in ipairs(hl.get_windows()) do
-        if w.class == "code-oss" then
-            hl.dispatch(hl.dsp.window.set_prop({
-                window = "address:" .. w.address,
-                prop = "opaque",
-                value = code_opaque and "1" or "0",
-            }))
-        end
-    end
+	code_opaque = not code_opaque
+	for _, w in ipairs(hl.get_windows()) do
+		if w.class == "code-oss" then
+			hl.dispatch(hl.dsp.window.set_prop({
+				window = "address:" .. w.address,
+				prop = "opaque",
+				value = code_opaque and "1" or "0",
+			}))
+		end
+	end
 end
 
 -- Align the active workspace's columns to the left.
 function M.align_left()
-    local ws = hl.get_active_workspace()
-    if not ws then
-        return
-    end
-    align[ws.id] = "left"
-    hl.dispatch(hl.dsp.layout("sync"))
-    notify("Workspace: " .. ws.name .. "\nAlign: Left")
+	local ws = hl.get_active_workspace()
+	if not ws then
+		return
+	end
+	align[ws.id] = "left"
+	hl.dispatch(hl.dsp.layout("sync"))
+	notify("Workspace: " .. ws.name .. "\nAlign: Left")
 end
 
 -- Align the active workspace's columns to the right.
 function M.align_right()
-    local ws = hl.get_active_workspace()
-    if not ws then
-        return
-    end
-    align[ws.id] = "right"
-    hl.dispatch(hl.dsp.layout("sync"))
-    notify("Workspace: " .. ws.name .. "\nAlign: Right")
+	local ws = hl.get_active_workspace()
+	if not ws then
+		return
+	end
+	align[ws.id] = "right"
+	hl.dispatch(hl.dsp.layout("sync"))
+	notify("Workspace: " .. ws.name .. "\nAlign: Right")
 end
 
 -- Center the active workspace's columns.
 function M.align_center()
-    local ws = hl.get_active_workspace()
-    if not ws then
-        return
-    end
-    align[ws.id] = nil
-    hl.dispatch(hl.dsp.layout("sync"))
-    notify("Workspace: " .. ws.name .. "\nAlign: Center")
+	local ws = hl.get_active_workspace()
+	if not ws then
+		return
+	end
+	align[ws.id] = nil
+	hl.dispatch(hl.dsp.layout("sync"))
+	notify("Workspace: " .. ws.name .. "\nAlign: Center")
 end
 
 -- Clear every per-workspace override and monocle state on the active workspace.
 function M.reset()
-    local ws = hl.get_active_workspace()
-    if not ws then
-        return
-    end
-    overrides[ws.id] = nil
-    strict[ws.id] = nil
-    align[ws.id] = nil
-    for _, w in ipairs(hl.get_workspace_windows(ws.id)) do
-        if monocle[w.address] then
-            set_monocle_tag(w.address, false)
-        end
-        monocle[w.address] = nil
-    end
-    hl.dispatch(hl.dsp.layout("sync"))
-    notify("Workspace: " .. ws.name .. "\nReset to defaults")
+	local ws = hl.get_active_workspace()
+	if not ws then
+		return
+	end
+	overrides[ws.id] = nil
+	strict[ws.id] = nil
+	align[ws.id] = nil
+	for _, w in ipairs(hl.get_workspace_windows(ws.id)) do
+		if monocle[w.address] then
+			set_monocle_tag(w.address, false)
+		end
+		monocle[w.address] = nil
+	end
+	hl.dispatch(hl.dsp.layout("sync"))
+	notify("Workspace: " .. ws.name .. "\nReset to defaults")
 end
 
 -- Toggle full-width monocle on the active window.
 local function toggle_monocle()
-    local win = hl.get_active_window()
-    if not win then
-        return
-    end
-    local enabled = not monocle[win.address]
-    monocle[win.address] = enabled or nil
-    set_monocle_tag(win.address, enabled)
-    hl.dispatch(hl.dsp.layout("sync"))
+	local win = hl.get_active_window()
+	if not win then
+		return
+	end
+	local enabled = not monocle[win.address]
+	monocle[win.address] = enabled or nil
+	set_monocle_tag(win.address, enabled)
+	hl.dispatch(hl.dsp.layout("sync"))
 end
 
 -- Monocle on scrollumns workspaces, maximize elsewhere.
 function M.toggle_monocle_or_maximize()
-    local win = hl.get_active_window()
-    if win and win.workspace and win.workspace.tiled_layout == "lua:scrollumns" then
-        toggle_monocle()
-        return
-    end
-    hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
+	local win = hl.get_active_window()
+	if win and win.workspace and win.workspace.tiled_layout == "lua:scrollumns" then
+		toggle_monocle()
+		return
+	end
+	hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
 end
 
 -- Register the scrollumns layout with per-monitor default column counts and make it the default.
 function M.register(cols)
-    max_cols = cols
+	max_cols = cols
 
-    hl.on("window.active", function(win)
-        if win and win.workspace and win.workspace.tiled_layout == "lua:scrollumns" then
-            hl.dispatch(hl.dsp.layout("sync"))
-        end
-    end)
+	hl.on("window.active", function(win)
+		if win and win.workspace and win.workspace.tiled_layout == "lua:scrollumns" then
+			hl.dispatch(hl.dsp.layout("sync"))
+		end
+	end)
 
-    hl.on("window.close", function(win)
-        if win and win.address then
-            monocle[win.address] = nil
-        end
-    end)
+	hl.on("window.close", function(win)
+		if win and win.address then
+			monocle[win.address] = nil
+		end
+	end)
 
-    hl.layout.register("scrollumns", {
-        recalculate = function(ctx)
-            local targets = ctx.targets
-            local n = #targets
-            if n == 0 then
-                return
-            end
+	hl.layout.register("scrollumns", {
+		recalculate = function(ctx)
+			local targets = ctx.targets
+			local n = #targets
+			if n == 0 then
+				return
+			end
 
-            local ws_id = targets[1].window and targets[1].window.workspace and targets[1].window.workspace.id
-            local cols = (ws_id and overrides[ws_id])
-                or resolve_max_cols(max_cols, targets[1].window and targets[1].window.monitor)
+			local ws_id = targets[1].window and targets[1].window.workspace and targets[1].window.workspace.id
+			local cols = (ws_id and overrides[ws_id])
+				or resolve_max_cols(max_cols, targets[1].window and targets[1].window.monitor)
 
-            local is_strict = ws_id and strict[ws_id]
+			local is_strict = ws_id and strict[ws_id]
 
-            if n == 1 and not is_strict then
-                targets[1]:place({ x = ctx.area.x, y = ctx.area.y, w = ctx.area.w, h = ctx.area.h })
-                return
-            end
+			if n == 1 and not is_strict then
+				targets[1]:place({ x = ctx.area.x, y = ctx.area.y, w = ctx.area.w, h = ctx.area.h })
+				return
+			end
 
-            local visible_cols = is_strict and cols or math.min(n, cols)
-            local col_w = ctx.area.w / visible_cols
+			local visible_cols = is_strict and cols or math.min(n, cols)
+			local col_w = ctx.area.w / visible_cols
 
-            local widths, pos, total, focus_i = {}, {}, 0, 1
-            for i, t in ipairs(targets) do
-                local addr = t.window and t.window.address
-                widths[i] = (addr and monocle[addr]) and ctx.area.w or col_w
-                pos[i] = total
-                total = total + widths[i]
-                if t.window and t.window.active then
-                    focus_i = i
-                end
-            end
+			local widths, pos, total, focus_i = {}, {}, 0, 1
+			for i, t in ipairs(targets) do
+				local addr = t.window and t.window.address
+				widths[i] = (addr and monocle[addr]) and ctx.area.w or col_w
+				pos[i] = total
+				total = total + widths[i]
+				if t.window and t.window.active then
+					focus_i = i
+				end
+			end
 
-            local max_scroll = math.max(0, total - ctx.area.w)
-            local scroll_px = math.min((ws_id and scroll[ws_id]) or 0, max_scroll)
-            if pos[focus_i] < scroll_px then
-                scroll_px = pos[focus_i]
-            elseif pos[focus_i] + widths[focus_i] > scroll_px + ctx.area.w then
-                scroll_px = pos[focus_i] + widths[focus_i] - ctx.area.w
-            end
-            scroll_px = math.max(0, math.min(scroll_px, max_scroll))
-            if ws_id then
-                scroll[ws_id] = scroll_px
-            end
+			local max_scroll = math.max(0, total - ctx.area.w)
+			local scroll_px = math.min((ws_id and scroll[ws_id]) or 0, max_scroll)
+			if pos[focus_i] < scroll_px then
+				scroll_px = pos[focus_i]
+			elseif pos[focus_i] + widths[focus_i] > scroll_px + ctx.area.w then
+				scroll_px = pos[focus_i] + widths[focus_i] - ctx.area.w
+			end
+			scroll_px = math.max(0, math.min(scroll_px, max_scroll))
+			if ws_id then
+				scroll[ws_id] = scroll_px
+			end
 
-            local ws_align = (ws_id and align[ws_id]) or "center"
-            local slack = math.max(0, ctx.area.w - total)
-            local align_shift
-            if ws_align == "left" then
-                align_shift = 0
-            elseif ws_align == "right" then
-                align_shift = slack
-            else
-                align_shift = slack / 2
-            end
+			local ws_align = (ws_id and align[ws_id]) or "center"
+			local slack = math.max(0, ctx.area.w - total)
+			local align_shift
+			if ws_align == "left" then
+				align_shift = 0
+			elseif ws_align == "right" then
+				align_shift = slack
+			else
+				align_shift = slack / 2
+			end
 
-            -- Off-viewport windows go fully past the monitor edge, else their edge sits in gaps_out
-            -- and follow_mouse focuses them on hover, which scrolls the strip.
-            local mon = targets[1].window and targets[1].window.monitor
-            for i, t in ipairs(targets) do
-                local x = ctx.area.x + align_shift + pos[i] - scroll_px
-                if mon and pos[i] + widths[i] <= scroll_px + 0.5 then
-                    x = mon.x - widths[i]
-                elseif mon and pos[i] >= scroll_px + ctx.area.w - 0.5 then
-                    x = mon.x + mon.width
-                end
-                t:place({
-                    x = x,
-                    y = ctx.area.y,
-                    w = widths[i],
-                    h = ctx.area.h,
-                })
-            end
-        end,
+			-- Off-viewport windows go fully past the monitor edge, else their edge sits in gaps_out
+			-- and follow_mouse focuses them on hover, which scrolls the strip.
+			local mon = targets[1].window and targets[1].window.monitor
+			for i, t in ipairs(targets) do
+				local x = ctx.area.x + align_shift + pos[i] - scroll_px
+				if mon and pos[i] + widths[i] <= scroll_px + 0.5 then
+					x = mon.x - widths[i]
+				elseif mon and pos[i] >= scroll_px + ctx.area.w - 0.5 then
+					x = mon.x + mon.width
+				end
+				t:place({
+					x = x,
+					y = ctx.area.y,
+					w = widths[i],
+					h = ctx.area.h,
+				})
+			end
+		end,
 
-        layout_msg = function(_, msg)
-            return msg == "sync"
-        end,
-    })
+		layout_msg = function(_, msg)
+			return msg == "sync"
+		end,
+	})
 
-    hl.config({ general = { layout = "lua:scrollumns" } })
+	hl.config({ general = { layout = "lua:scrollumns" } })
 end
 
 return M
