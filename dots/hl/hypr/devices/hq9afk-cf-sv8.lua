@@ -7,4 +7,5 @@ B.auto_start({
 	"mate",
 })
 B.setup_displays({ { "eDP-1", "preferred", "0x0" } })
+hl.monitor({ output = "HDMI-A-1", mode = "preferred", position = "auto", scale = 1, mirror = "eDP-1" })
 L.register(2)
