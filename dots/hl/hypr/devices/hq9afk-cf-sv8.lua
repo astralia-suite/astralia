@@ -36,6 +36,6 @@ apply_hdmi()
 hl.bind(B.mod("P"), function()
 	hdmi_mode = hdmi_mode == "Mirrored" and "Extended" or "Mirrored"
 	apply_hdmi()
-	hl.exec_cmd("notify-send -t 1500 'Display: " .. hdmi_mode .. "'")
+	B.notify("Display: " .. hdmi_mode)
 end, {})
 L.register(2)

@@ -41,6 +41,16 @@ B.auto_start({
 	"mate",
 	"sunshine",
 })
+-- Flip mouse buttons between right- and left-handed.
+local left_handed = false
+B.binds({}, {
+	[B.mod("M")] = function()
+		left_handed = not left_handed
+		hl.config({ input = { left_handed = left_handed } })
+		B.notify("Mouse: " .. (left_handed and "Left" or "Right") .. "-handed")
+	end,
+})
+
 L.register({
 	[MONITORS[2]] = 4,
 	[MONITORS[3]] = 3,

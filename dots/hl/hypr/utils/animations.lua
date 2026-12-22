@@ -44,7 +44,7 @@ function M.toggle()
 	enabled = not enabled
 	write_enabled(enabled)
 	hl.config({ animations = { enabled = enabled } })
-	hl.exec_cmd("notify-send -t 1500 'Animations: " .. (enabled and "On" or "Off") .. "'")
+	require("utils.bootstrap").notify("Animations: " .. (enabled and "On" or "Off"))
 end
 
 return M

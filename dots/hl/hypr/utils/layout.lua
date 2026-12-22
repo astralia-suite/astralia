@@ -1,5 +1,7 @@
 -- SCROLLUMNS LAYOUT (scrolling columns)
 
+local notify = require("utils.bootstrap").notify
+
 local M = {}
 
 local max_cols
@@ -16,11 +18,6 @@ local function resolve_max_cols(cols, mon)
 		return mon and (cols[mon.name] or cols[mon.description]) or 1
 	end
 	return cols or 1
-end
-
--- Show a short desktop notification.
-local function notify(text)
-	hl.exec_cmd("notify-send -t 1500 '" .. text .. "'")
 end
 
 -- Add or remove the monocle tag on a window.

@@ -11,6 +11,11 @@ function B.binds(opts, map)
 	end
 end
 
+-- Show a short desktop notification.
+function B.notify(text)
+	hl.exec_cmd("notify-send -t 1500 '" .. text .. "'")
+end
+
 -- Resolve a port name or EDID description to a port (touchdevice:output only matches ports), else "desc:".
 function B.sel(mon)
 	if not (mon and mon:find(" ")) then
