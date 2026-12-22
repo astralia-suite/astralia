@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+
+# Scaffold a template rust project in a directory
+# Use: rsinit [dir] (default: current directory; package name = dir basename)
+# Existing files are never overwritten.
+
+set -euo pipefail
+
+DIR="$(readlink -f "${1:-.}")"
+NAME="$(basename "$DIR")"
+ENV="$(echo "${NAME^^}" | tr -c 'A-Z0-9\n' '_')_BUILD_JOBS"
+
+mkdir -p "$DIR/src" "$DIR/local" "$DIR/local/plan"
+cd "$DIR"
+
+# write FILE from stdin unless it already exists
+put() { if [[ -e "$1" ]]; then echo "skip: $1 exists"; cat >/dev/null; else cat >"$1"; echo "created: $1"; fi; }
+
+put .gitignore <<'EOF'
+local
+target
+EOF
+
+put rustfmt.toml <<'EOF'
+max_width = 120
+use_small_heuristics = "Max"
+EOF
+
+put Cargo.toml <<EOF
+[package]
+name = "$NAME"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+panic = "abort"
+codegen-units = 1
+EOF
+
+put src/main.rs <<'EOF'
+fn main() {
+    println!("Hello, world!");
+}
+EOF
+
+put build.sh <<EOF
+#!/usr/bin/env bash
+
+# Build script for $NAME
+# Use:
+# <empty>: build the release binary
+# setup: install dependencies
+# test: run the unit tests
+# install: build and deploy system-wide
+# restart: kill the running $NAME, wait 1s, start it; extra arguments are passed to it
+# run: install and restart
+# uninstall: remove the system-wide install
+# $ENV=N: parallel compile jobs (default: all cores)
+
+set -euo pipefail
+cd "\$(dirname "\$(readlink -f "\$0")")"
+
+BIN=$NAME
+JOBS="\${$ENV:-\$(nproc)}"
+
+cmd_default() { cargo build --release -j "\$JOBS"; }
+cmd_setup() { sudo pacman -Syu --needed rust; }
+cmd_test() { cargo test --release -j "\$JOBS"; }
+cmd_install() { cmd_default; sudo install -Dm755 "target/release/\$BIN" "/usr/bin/\$BIN"; }
+cmd_restart() { pkill -x "\$BIN" || true; sleep 1; "\$BIN" "\$@"; }
+cmd_run() { cmd_install; cmd_restart "\$@"; }
+cmd_uninstall() { sudo rm -f "/usr/bin/\$BIN"; }
+
+main() {
+    local cmd="\${1:-default}"
+    case "\$cmd" in
+    default | setup | test | install | restart | run | uninstall) shift || true; "cmd_\$cmd" "\$@" ;;
+    *) echo "unknown command: \$cmd" >&2; exit 2 ;;
+    esac
+}
+
+main "\$@"
+EOF
+chmod +x build.sh
