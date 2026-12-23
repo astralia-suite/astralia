@@ -26,6 +26,10 @@ preexec() { _hist_cmd="$1"; setopt prompt_sp; }
 precmd() {
   local s=$?
   [[ $s -eq 0 && -n "$_hist_cmd" ]] && print -s -- "$_hist_cmd"
+  if [[ $s -ne 0 && -n "$_hist_cmd" ]]; then
+    local -a q=("Right idea, wrong time..." "I will not go quietly..." "What a let-down...")
+    print -P "%F{red}${q[RANDOM % $#q + 1]}%f"
+  fi
   _hist_cmd=""
 }
 fetch() { command -v fastfetch &>/dev/null && fastfetch; }
