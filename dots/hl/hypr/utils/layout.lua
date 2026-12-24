@@ -20,6 +20,11 @@ local function resolve_max_cols(cols, mon)
 	return cols or 1
 end
 
+-- Default column count for a monitor.
+function M.default_cols(mon)
+	return resolve_max_cols(max_cols, mon)
+end
+
 -- Add or remove the monocle tag on a window.
 local function set_monocle_tag(addr, enabled)
 	hl.dispatch(

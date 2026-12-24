@@ -64,8 +64,18 @@ function B.assign_workspaces(monitor_names, wpm)
 	end
 end
 
+-- Find a connected monitor by port name or EDID description.
+local function find_monitor(name)
+	for _, mon in ipairs(hl.get_monitors()) do
+		if mon.name == name or mon.description == name then
+			return mon
+		end
+	end
+end
+
 -- Renumber windows for a new monitor set: each keeps its display and slot, and a removed display's windows
--- merge into the same slot on the next display (the previous one if it was last).
+-- merge into the same slot on the next display (the previous one if it was last), spilling into the following
+-- slots once a workspace holds that display's column count. If every slot is full they stay in the same slot.
 local function remap_windows(new)
 	if #new == 0 then
 		return
@@ -74,22 +84,50 @@ local function remap_windows(new)
 	for i, name in ipairs(new) do
 		index[name] = i
 	end
-	local target = {}
+
+	local kept, merged, tiled = {}, {}, {}
 	for i = 1, #owners do
-		for j = i, #owners do
-			target[i] = target[i] or index[owners[j]]
+		local owner = index[owners[i]]
+		local list = owner and kept or merged
+		for j = i + 1, #owners do
+			owner = owner or index[owners[j]]
 		end
-		target[i] = target[i] or #new
-	end
-	for _, w in ipairs(hl.get_windows()) do
-		local id = w.workspace and w.workspace.id
-		local owner = id and target[math.floor((id - 1) / per_monitor) + 1]
-		if owner then
-			local dst = (owner - 1) * per_monitor + (id - 1) % per_monitor + 1
-			if dst ~= id then
-				hl.dispatch(hl.dsp.window.move({ window = "address:" .. w.address, workspace = dst, follow = false }))
+		owner = owner or #new
+		for slot = 1, per_monitor do
+			for _, w in ipairs(hl.get_workspace_windows((i - 1) * per_monitor + slot)) do
+				table.insert(list, { win = w, owner = owner, slot = slot })
 			end
 		end
+	end
+
+	local function place(item, slot)
+		local dst = (item.owner - 1) * per_monitor + slot
+		if not item.win.floating then
+			tiled[dst] = (tiled[dst] or 0) + 1
+		end
+		if dst ~= item.win.workspace.id then
+			hl.dispatch(
+				hl.dsp.window.move({ window = "address:" .. item.win.address, workspace = dst, follow = false })
+			)
+		end
+	end
+
+	for _, item in ipairs(kept) do
+		place(item, item.slot)
+	end
+	for _, item in ipairs(merged) do
+		local slot = item.slot
+		if not item.win.floating then
+			local cols = require("utils.layout").default_cols(find_monitor(new[item.owner]))
+			for step = 0, per_monitor - 1 do
+				local try = (item.slot - 1 + step) % per_monitor + 1
+				if (tiled[(item.owner - 1) * per_monitor + try] or 0) < cols then
+					slot = try
+					break
+				end
+			end
+		end
+		place(item, slot)
 	end
 	owners = new
 end
@@ -105,13 +143,10 @@ end
 -- Bring monitors left on a workspace outside their range back to the same slot inside it.
 hl.on("config.reloaded", function()
 	for m, name in ipairs(owners) do
-		for _, mon in ipairs(hl.get_monitors()) do
-			local id = (mon.name == name or mon.description == name)
-				and mon.active_workspace
-				and mon.active_workspace.id
-			if id and id > 0 and math.floor((id - 1) / per_monitor) + 1 ~= m then
-				mon:set_workspace((m - 1) * per_monitor + (id - 1) % per_monitor + 1)
-			end
+		local mon = find_monitor(name)
+		local id = mon and mon.active_workspace and mon.active_workspace.id
+		if id and id > 0 and math.floor((id - 1) / per_monitor) + 1 ~= m then
+			mon:set_workspace((m - 1) * per_monitor + (id - 1) % per_monitor + 1)
 		end
 	end
 end)
