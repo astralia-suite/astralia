@@ -29,31 +29,92 @@ function B.sel(mon)
 	return "desc:" .. mon
 end
 
--- Pin WPM persistent workspaces to each connected monitor, in list order.
-function B.assign_workspaces(monitor_names, wpm)
-	wpm = wpm or B.WPM
+local listed, owners, per_monitor = {}, {}, B.WPM
+
+-- Filter the configured monitors down to the connected ones, keeping list order; skip names one being removed.
+local function connected_monitors(skip)
 	local connected = {}
 	for _, mon in ipairs(hl.get_monitors()) do
-		connected[mon.name] = true
-		connected[mon.description] = true
+		if not (skip and mon.name == skip.name) then
+			connected[mon.name] = true
+			connected[mon.description] = true
+		end
 	end
-	local base = 0
-	for _, monitor_name in ipairs(monitor_names) do
-		if connected[monitor_name] then
-			for i = 1, wpm do
-				hl.workspace_rule({ workspace = base + i, monitor = B.sel(monitor_name), persistent = true })
-			end
-			base = base + wpm
+	local result = {}
+	for _, name in ipairs(listed) do
+		if connected[name] then
+			table.insert(result, name)
+		end
+	end
+	return result
+end
+
+-- Pin WPM persistent workspaces to each connected monitor, in list order.
+function B.assign_workspaces(monitor_names, wpm)
+	listed, per_monitor = monitor_names, wpm or B.WPM
+	owners = connected_monitors()
+	for m, monitor_name in ipairs(owners) do
+		for i = 1, per_monitor do
+			hl.workspace_rule({
+				workspace = (m - 1) * per_monitor + i,
+				monitor = B.sel(monitor_name),
+				persistent = true,
+			})
 		end
 	end
 end
 
--- Re-evaluate persistence on hotplug.
+-- Renumber windows for a new monitor set: each keeps its display and slot, and a removed display's windows
+-- merge into the same slot on the next display (the previous one if it was last).
+local function remap_windows(new)
+	if #new == 0 then
+		return
+	end
+	local index = {}
+	for i, name in ipairs(new) do
+		index[name] = i
+	end
+	local target = {}
+	for i = 1, #owners do
+		for j = i, #owners do
+			target[i] = target[i] or index[owners[j]]
+		end
+		target[i] = target[i] or #new
+	end
+	for _, w in ipairs(hl.get_windows()) do
+		local id = w.workspace and w.workspace.id
+		local owner = id and target[math.floor((id - 1) / per_monitor) + 1]
+		if owner then
+			local dst = (owner - 1) * per_monitor + (id - 1) % per_monitor + 1
+			if dst ~= id then
+				hl.dispatch(hl.dsp.window.move({ window = "address:" .. w.address, workspace = dst, follow = false }))
+			end
+		end
+	end
+	owners = new
+end
+
+-- Remap windows and re-evaluate persistence on hotplug.
 for _, event in ipairs({ "monitor.added", "monitor.removed" }) do
-	hl.on(event, function()
+	hl.on(event, function(mon)
+		remap_windows(connected_monitors(event == "monitor.removed" and mon or nil))
 		hl.dispatch(hl.dsp.reload_config())
 	end)
 end
+
+-- Bring monitors left on a workspace outside their range back to the same slot inside it.
+hl.on("config.reloaded", function()
+	for m, name in ipairs(owners) do
+		for _, mon in ipairs(hl.get_monitors()) do
+			local id = (mon.name == name or mon.description == name)
+				and mon.active_workspace
+				and mon.active_workspace.id
+			if id and id > 0 and math.floor((id - 1) / per_monitor) + 1 ~= m then
+				mon:set_workspace((m - 1) * per_monitor + (id - 1) % per_monitor + 1)
+			end
+		end
+	end
+end)
 
 -- Run each command once on Hyprland start.
 function B.auto_start(cmds)
