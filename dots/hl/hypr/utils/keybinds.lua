@@ -49,6 +49,11 @@ return function(V, B, T, L, Anim)
 		[mod("T")] = hl.dsp.exec_cmd(V.terminal),
 	})
 
+	-- Vietnamese typing
+	B.binds({ release = true }, {
+		["CTRL + Shift_L"] = hl.dsp.exec_cmd("vtype toggle"),
+	})
+
 	-- Window operations
 	B.binds({ repeating = true }, {
 		[mod("down")] = hl.dsp.focus({ direction = "d" }),
