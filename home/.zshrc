@@ -47,7 +47,7 @@ message() {
 EOF
   printf '\e[0m'
 }
-greet() { [[ -z "$TERM_PROGRAM" && -z "$TERMINAL_EMULATOR" && -z "$NVIM" ]] && { message; fetch; }; }
+greet() { if [[ -z "$TERM_PROGRAM" && -z "$TERMINAL_EMULATOR" && -z "$NVIM" ]]; then message; fetch; fi; }
 clear() { command clear 2>/dev/null || printf '\033[H\033[2J\033[3J'; greet; }
 clearpycache() { find . -path '*/miniconda3' -prune -o -type d -name "__pycache__" -exec rm -rf {} +; }
 own() { sudo chown -R $USER $1; }
