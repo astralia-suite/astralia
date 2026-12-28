@@ -2,6 +2,7 @@ import type { WaylandWindow } from "shoji_wm";
 import type { ManagedWindowRect } from "shoji_wm/types";
 import { WINDOW_BORDER_PX } from "../manager/constants";
 import { WindowManager } from "../manager/window-manager";
+import { columns, excluded } from "./device";
 
 function frameRect(window: WaylandWindow): ManagedWindowRect {
   const client = window.position;
@@ -13,10 +14,8 @@ function frameRect(window: WaylandWindow): ManagedWindowRect {
   };
 }
 
-// Per-monitor default column count
-const TILE_COLUMNS_BY_MONITOR: Record<string, number> = {};
-
 export const WINDOW_MANAGER = new WindowManager(
   frameRect,
-  TILE_COLUMNS_BY_MONITOR,
+  columns,
+  excluded,
 );

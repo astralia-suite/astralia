@@ -111,9 +111,12 @@ export class WindowManager {
   private readonly windowStack = createWindowStack();
   private readonly naturalRootRect: (rect: WaylandWindow) => ManagedWindowRect;
   // Per-monitor default column count, ports Hyprland's layout.lua
-  // resolve_max_cols (devices/*.lua's `L.register({ [name] = cols })`).
+  // resolve_max_cols (device/*.lua's `L.register({ [name] = cols })`).
+  // Keys are port names or EDID models.
   // Falls back to TILE_MAX_COLUMNS for any monitor not listed.
   private readonly columnsByMonitor: Record<string, number>;
+  // Monitors (port name or EDID model) that moveWindow skips.
+  private readonly excludedMonitors: readonly string[];
   // Lets the dock pick the most-recently-used window of an app.
   private readonly lastFocusedAt = new Map<string, number>();
   private readonly pendingInitialFocusByWindowId = new Map<string, number>();
@@ -152,15 +155,22 @@ export class WindowManager {
   public constructor(
     naturalRootRect: (rect: WaylandWindow) => ManagedWindowRect,
     columnsByMonitor: Record<string, number> = {},
+    excludedMonitors: readonly string[] = [],
   ) {
     this.currentMonitor = "";
     this.naturalRootRect = naturalRootRect;
     this.columnsByMonitor = columnsByMonitor;
+    this.excludedMonitors = excludedMonitors;
     this.ensureAll();
   }
 
   private defaultColumns(monitor: string): number {
-    return this.columnsByMonitor[monitor] ?? TILE_MAX_COLUMNS;
+    const model = COMPOSITOR.output.get(monitor)?.model ?? "";
+    return (
+      this.columnsByMonitor[monitor] ??
+      this.columnsByMonitor[model] ??
+      TILE_MAX_COLUMNS
+    );
   }
 
   // ======
@@ -1046,14 +1056,18 @@ export class WindowManager {
     event.window.focus();
   }
 
-  public focusStep(direction: -1 | 1) {
+  // Focus the next tile in a direction, or the adjacent monitor past the last one.
+  public focusWindow(direction: "up" | "down" | "left" | "right") {
     withoutSSD(() => {
       const workspace = this.current();
-      if (!workspace) {
-        return;
+      if (workspace && (direction === "left" || direction === "right")) {
+        const moved = workspace.focusStep(direction === "left" ? -1 : 1);
+        this.raiseFloats(workspace);
+        if (moved) {
+          return;
+        }
       }
-      workspace.focusStep(direction);
-      this.raiseFloats(workspace);
+      this.focusMonitor(direction);
     });
   }
 
@@ -1224,52 +1238,10 @@ export class WindowManager {
     });
   }
 
-  public sendToMonitor(direction: "up" | "down") {
-    withoutSSD(() => {
-      this.ensureAll();
-
-      const focused = Array.from(this.workspaces.values())
-        .map((workspace) => ({ workspace, window: workspace.focused() }))
-        .find(({ window }) => window !== undefined);
-      const window = focused?.window;
-      if (!window) {
-        return;
-      }
-
-      const fromWorkspace = focused.workspace;
-      const targetMonitor = this.monitorToward(
-        fromWorkspace.monitor,
-        direction,
-      );
-      if (!targetMonitor) {
-        return;
-      }
-
-      const targetIndex = this.activeWorkspaceByMonitor.get(targetMonitor) ?? 1;
-      const targetWorkspace = this.workspace(targetMonitor, targetIndex);
-
-      const moved = fromWorkspace.take(window);
-      if (!moved) {
-        return;
-      }
-
-      targetWorkspace.receive(window, moved.snapshot);
-      fromWorkspace.layout();
-      targetWorkspace.layout();
-      this.switchTo(targetMonitor, targetIndex, {
-        focusActiveAfter: false,
-      });
-      targetWorkspace.panTo(window);
-      window.focus();
-      this.raiseFloats(fromWorkspace);
-      this.raiseFloats(targetWorkspace);
-      this.syncShown();
-    });
-  }
-
   private monitorToward(
     monitor: string,
     direction: "up" | "down" | "left" | "right",
+    skip: readonly string[] = [],
   ): string | null {
     const from = COMPOSITOR.output.get(monitor);
     if (!from?.resolution) {
@@ -1285,7 +1257,11 @@ export class WindowManager {
         continue;
       }
       const info = COMPOSITOR.output.get(name);
-      if (!info?.resolution) {
+      if (
+        !info?.resolution ||
+        skip.includes(name) ||
+        skip.includes(info.model ?? "")
+      ) {
         continue;
       }
       const cx = info.position.x + info.resolution.width / 2;
@@ -1318,10 +1294,14 @@ export class WindowManager {
     if (!targetMonitor) {
       return false;
     }
-    this.switchTo(
-      targetMonitor,
-      this.shownIndex(targetMonitor),
-    );
+    // Not switchTo: it ignores a workspace that is already shown.
+    const from = this.shownOn(this.currentMonitor);
+    const to = this.shownOn(targetMonitor);
+    this.currentMonitor = targetMonitor;
+    if (from && to) {
+      this.focusAfterSwitch(from, to);
+      this.raiseFloats(to);
+    }
     return true;
   }
 
@@ -1329,9 +1309,7 @@ export class WindowManager {
   // reordering the window within its workspace's tile order first, only
   // fall back to a cross-monitor move if it was already at that edge (or
   // the direction has no in-workspace meaning, up/down — shoji's tile order
-  // is a single axis, same aliasing as focusTile/Super+Up/Down).
-  // Generalizes sendToMonitor to an explicit window id and all
-  // four directions, for windows.moveDirection (shojictl `windows move`).
+  // is a single axis). Without a window id it moves the focused window.
   public moveWindow(
     direction: "up" | "down" | "left" | "right",
     windowId?: string,
@@ -1369,6 +1347,7 @@ export class WindowManager {
       const targetMonitor = this.monitorToward(
         fromWorkspace.monitor,
         direction,
+        this.excludedMonitors,
       );
       if (!targetMonitor) {
         return false;
@@ -1385,6 +1364,7 @@ export class WindowManager {
       targetWorkspace.receive(window, moved.snapshot);
       fromWorkspace.layout();
       targetWorkspace.layout();
+      this.currentMonitor = targetMonitor;
       this.switchTo(targetMonitor, targetIndex, {
         focusActiveAfter: false,
       });

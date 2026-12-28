@@ -380,10 +380,11 @@ export class Workspace {
     return transientAppId !== undefined && transientAppId === other.appId();
   }
 
-  public focusStep(direction: -1 | 1) {
+  /** Whether there was a further tile to focus. */
+  public focusStep(direction: -1 | 1): boolean {
     const tileable = this.tiles();
     if (tileable.length === 0) {
-      return;
+      return false;
     }
     const activeIndex = tileable.findIndex(
       (window) => window.id === this.selectedId,
@@ -394,10 +395,14 @@ export class Workspace {
         ? activeIndex
         : (fallbackIndex ?? (direction < 0 ? tileable.length : -1));
     const nextIndex = clamp(currentIndex + direction, 0, tileable.length - 1);
+    if (nextIndex === activeIndex && read(tileable[nextIndex].isFocused)) {
+      return false;
+    }
     this.selectedId = tileable[nextIndex].id;
     this.reveal(tileable[nextIndex]);
     this.layout();
     this.focusSelected();
+    return true;
   }
 
   private nearestTile(

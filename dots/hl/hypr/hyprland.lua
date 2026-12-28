@@ -200,9 +200,4 @@ require("utils.keybinds")(V, B, T, L, Anim)
 -- ======
 -- DEVICE
 -- ======
-local hostname = io.open("/etc/hostname")
-local device = hostname and hostname:read("*l")
-if hostname then
-	hostname:close()
-end
-require("devices." .. device)
+require("device")

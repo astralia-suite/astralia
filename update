@@ -225,6 +225,25 @@ _stow_remove() { # <session>: unstow a session and drop the folders it leaves em
     done
 }
 
+_device_link() { # <session>: path, under the config dir, of a session's device link
+    case "$1" in
+    hl) echo hypr/device.lua ;;
+    sj) echo shojiwm/src/config/device.ts ;;
+    esac
+}
+
+_link_device() { # <session> <config dir>: link this host's device file into the session's config
+    local link src
+    link=$(_device_link "$1")
+    case "$1" in
+    hl) src=hypr/device ;;
+    sj) src=shojiwm/src/device ;;
+    esac
+    src="$ROOT/dots/$1/$src/$(</etc/hostname).${link##*.}"
+    [[ -f "$src" ]] || die "no $1 device file for this host: $src"
+    _link "$src" "$2/$link"
+}
+
 # Modules 
 
 update_stow() {
@@ -233,6 +252,7 @@ update_stow() {
     [[ "$MODE" =~ ^(stow|restow)$ ]] || die "invalid STOW_MODE: $MODE"
     req_cmd stow
     if ((remove)); then
+        _unlink "$HOME_T/.config/$(_device_link "$arg")"
         _stow_remove "$arg"
         return 0
     fi
@@ -240,7 +260,8 @@ update_stow() {
     local cfg="$HOME_T/.config" p
     _prune_dead_links "$cfg"
     mkdir -p "$cfg"
-    for p in common "$arg"; do _stow_pkg "$ROOT/dots/$p" "$cfg"; done
+    for p in common "$arg"; do _stow_pkg "$ROOT/dots/$p" "$cfg" --ignore='(hypr|shojiwm/src)/device'; done
+    _link_device "$arg" "$cfg"
 
     # home/: .zshrc, .zprofile, .gtkrc-2.0
     _stow_pkg "$ROOT/home" "$HOME_T"

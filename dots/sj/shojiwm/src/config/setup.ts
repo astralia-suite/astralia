@@ -1,4 +1,5 @@
 import { COMPOSITOR, type DisplayConfigDraft } from "shoji_wm";
+import * as device from "./device";
 
 COMPOSITOR.env.apply({
   QT_QPA_PLATFORM: "wayland;xcb",
@@ -37,16 +38,6 @@ COMPOSITOR.window.decoration.configure((window, context) => {
   return { mode: "server" };
 });
 
-COMPOSITOR.process.once("fcitx5", {
-  command: "fcitx5 -d",
-  runPolicy: "once-per-session",
-});
-
-COMPOSITOR.process.once("astralia", {
-  command: "astralia",
-  runPolicy: "once-per-session",
-});
-
 COMPOSITOR.process.service("cliphist-text", {
   command: ["wl-paste", "--type", "text", "--watch", "cliphist", "store"],
   restart: "on-exit",
@@ -69,14 +60,7 @@ COMPOSITOR.output.configure((context) => {
     };
   }
 
-  const isDocked = context.connected.some(
-    (output) => output.name === "HDMI-A-1",
-  );
-  if (isDocked) {
-    display["eDP-1"] = { mode: "disabled" };
-    display["eDP-2"] = { mode: "disabled" };
-  }
-
+  device.outputs(display, context);
   return display;
 });
 
@@ -94,15 +78,12 @@ COMPOSITOR.input.configure((input, _context) => {
       accelProfile: "flat",
     },
     keyboard: {
+      layout: "us",
       options: "caps:ctrl_modifier",
       repeatRate: 60,
       repeatDelay: 250,
     },
   };
 
-  input.device["Razer Razer Blade Keyboard"] = {
-    keyboard: {
-      layout: "us",
-    },
-  };
+  device.input(input);
 });
