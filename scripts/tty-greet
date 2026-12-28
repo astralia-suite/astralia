@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+
+# Pick a graphical session and start it, replacing this process; esc stays in the shell
+# Use: tty-greet [--list] (from a login shell profile on a tty)
+
+command -v fzf >/dev/null || { echo "tty-greet: fzf is not installed" >&2; exit 1; }
+
+# get <key> <file>: value of a [Desktop Entry] key
+get() { awk -v k="$1" '/^\[/ { on = /^\[Desktop Entry\]/ } on && index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$2"; }
+
+# lines of "Name<TAB>type<TAB>id<TAB>Exec<TAB>DesktopNames"; an id in an earlier dir hides later ones
+sessions() {
+  local dirs dir type file id name cmd try
+  local -A seen
+  IFS=: read -ra dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for type in wayland x11; do
+    for dir in "${dirs[@]}"; do
+      [[ $type == x11 ]] && dir+=/xsessions || dir+=/wayland-sessions
+      for file in "$dir"/*.desktop; do
+        id=$(basename "$file" .desktop)
+        [[ -r $file && -z ${seen[$type/$id]} ]] || continue
+        seen[$type/$id]=1
+        [[ $(get Hidden "$file") == true || $(get NoDisplay "$file") == true ]] && continue
+        try=$(get TryExec "$file")
+        [[ -z $try ]] || type -P "$try" >/dev/null || continue
+        name=$(get Name "$file")
+        cmd=$(get Exec "$file" | sed 's/%[a-zA-Z]//g; s/%%/%/g')
+        [[ -n $cmd ]] && printf '%s\t%s\t%s\t%s\t%s\n' "${name:-$id}" "$type" "$id" "$cmd" "$(get DesktopNames "$file")"
+      done
+    done
+  done
+}
+
+[[ $1 == --list ]] && { sessions; exit; }
+[[ -z $DISPLAY && -z $WAYLAND_DISPLAY ]] || { echo "tty-greet: already inside a graphical session" >&2; exit 2; }
+
+sel=$(sessions | fzf --cycle --layout=reverse --delimiter='\t' --with-nth=1,2 --prompt="session > ") || exit 0
+IFS=$'\t' read -r _ type id cmd desktop <<<"$sel"
+
+export XDG_SESSION_TYPE=$type XDG_SESSION_DESKTOP=$id
+desktop=${desktop%;}
+[[ -n $desktop ]] && export XDG_CURRENT_DESKTOP=${desktop//;/:}
+[[ $type == x11 ]] && exec startx /bin/sh -c "exec $cmd"
+exec sh -c "exec $cmd"
