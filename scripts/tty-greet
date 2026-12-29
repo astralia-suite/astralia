@@ -31,10 +31,10 @@ sessions() {
   done
 }
 
-[[ $1 == --list ]] && { sessions; exit; }
+[[ $1 == --list ]] && { sessions | column -t -s $'\t'; exit; }
 [[ -z $DISPLAY && -z $WAYLAND_DISPLAY ]] || { echo "tty-greet: already inside a graphical session" >&2; exit 2; }
 
-sel=$(sessions | fzf --cycle --layout=reverse --delimiter='\t' --with-nth=1,2 --prompt="session > ") || exit 0
+sel=$(sessions | fzf --cycle --layout=reverse --tabstop=24 --delimiter='\t' --with-nth=1,2 --prompt="session > ") || exit 0
 IFS=$'\t' read -r _ type id cmd desktop <<<"$sel"
 
 export XDG_SESSION_TYPE=$type XDG_SESSION_DESKTOP=$id
