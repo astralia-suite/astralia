@@ -79,6 +79,11 @@ for k, v in pairs({
 	hl.env(k, v)
 end
 
+-- A portal left over from a ShojiWM session keeps using its config.
+B.auto_start({
+	"systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP; systemctl --user stop xdg-desktop-portal-shojiwm; systemctl --user try-restart xdg-desktop-portal",
+})
+
 -- ==========
 -- ANIMATIONS
 -- ==========
