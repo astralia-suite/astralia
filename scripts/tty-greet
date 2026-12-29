@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 
 # Pick a graphical session and start it, replacing this process; esc stays in the shell
+# The highlighted session starts by itself after $timeout idle seconds; any key restarts the countdown
 # Use: tty-greet [--list] (from a login shell profile on a tty)
+
+timeout=3
 
 command -v fzf >/dev/null || { echo "tty-greet: fzf is not installed" >&2; exit 1; }
 
@@ -34,7 +37,14 @@ sessions() {
 [[ $1 == --list ]] && { sessions | column -t -s $'\t'; exit; }
 [[ -z $DISPLAY && -z $WAYLAND_DISPLAY ]] || { echo "tty-greet: already inside a graphical session" >&2; exit 2; }
 
-sel=$(sessions | fzf --cycle --layout=reverse --tabstop=24 --delimiter='\t' --with-nth=1,2 --prompt="session > ") || exit 0
+# run by fzf every second; holds off while the query matches nothing
+tick="left=\$(($timeout - FZF_IDLE_TIME))
+if [ \"\$FZF_MATCH_COUNT\" -eq 0 ]; then echo 'change-footer:no match'
+elif [ \$left -gt 0 ]; then echo \"change-footer:starting in \${left}s\"
+else echo accept; fi"
+
+sel=$(sessions | fzf --cycle --layout=reverse --tabstop=24 --delimiter='\t' --with-nth=1,2 --prompt="session > " \
+  --with-shell="sh -c" --footer="starting in ${timeout}s" --bind="every(1):transform:$tick") || exit 0
 IFS=$'\t' read -r _ type id cmd desktop <<<"$sel"
 
 export XDG_SESSION_TYPE=$type XDG_SESSION_DESKTOP=$id
