@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Pick a graphical session and start it, replacing this process; esc stays in the shell
-# The highlighted session starts by itself after $timeout idle seconds; any key restarts the countdown
+# The highlighted session starts by itself after $timeout seconds; any key cancels the countdown for good
 # Use: tty-greet [--list] (from a login shell profile on a tty)
 
 timeout=3
@@ -37,9 +37,9 @@ sessions() {
 [[ $1 == --list ]] && { sessions | column -t -s $'\t'; exit; }
 [[ -z $DISPLAY && -z $WAYLAND_DISPLAY ]] || { echo "tty-greet: already inside a graphical session" >&2; exit 2; }
 
-# run by fzf every second; holds off while the query matches nothing
+# run by fzf every second; FZF_KEY is empty until the first key press
 tick="left=\$(($timeout - FZF_IDLE_TIME))
-if [ \"\$FZF_MATCH_COUNT\" -eq 0 ]; then echo 'change-footer:no match'
+if [ -n \"\$FZF_KEY\" ]; then echo 'change-footer()+unbind(every(1))'
 elif [ \$left -gt 0 ]; then echo \"change-footer:starting in \${left}s\"
 else echo accept; fi"
 
