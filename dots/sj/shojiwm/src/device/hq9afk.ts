@@ -5,7 +5,7 @@ import {
   type OutputConfigureContext,
 } from "shoji_wm";
 import type { OutputExtendConfigEntry } from "shoji_wm/types";
-import { autoStart, findMonitor, notify } from "../config/utils";
+import { autoStart, findMonitor, notify } from "../lib/utils";
 
 // Monitors matched by EDID model, so each keeps its setup on any port.
 const MONITORS: Record<string, OutputExtendConfigEntry> = {

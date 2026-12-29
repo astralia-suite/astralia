@@ -1,8 +1,8 @@
 import type { WaylandWindow } from "shoji_wm";
 import type { ManagedWindowRect } from "shoji_wm/types";
-import { WINDOW_BORDER_PX } from "../manager/constants";
+import { WINDOW_BORDER_PX } from "../config/constants";
 import { WindowManager } from "../manager/window-manager";
-import { columns, excluded } from "./device";
+import { columns, excluded } from "../config/device";
 
 function frameRect(window: WaylandWindow): ManagedWindowRect {
   const client = window.position;
@@ -19,3 +19,10 @@ export const WINDOW_MANAGER = new WindowManager(
   columns,
   excluded,
 );
+
+WINDOW_MANAGER.setSwipeSpeed({
+  workspaceScrollFactor: 1.5,
+  workspaceScrollKineticFactor: 1,
+  workspaceSwitchFactor: 1,
+  workspaceSwitchVelocityFactor: 1,
+});

@@ -4,7 +4,7 @@ import {
   type InputConfigDraft,
   type OutputConfigureContext,
 } from "shoji_wm";
-import { autoStart, findMonitor, notify } from "../config/utils";
+import { autoStart, findMonitor, notify } from "../lib/utils";
 
 export const columns: Record<string, number> = { "eDP-1": 2 };
 

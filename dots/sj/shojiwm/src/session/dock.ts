@@ -1,5 +1,5 @@
 import { COMPOSITOR } from "shoji_wm";
-import { WORKSPACE_IPC } from "./ipc";
+import { WORKSPACE_IPC } from "../ipc/server";
 
 // Replaces a layer-shell trigger surface, which would eat window clicks.
 const DOCK_SHOW_ZONE_PX = 10;

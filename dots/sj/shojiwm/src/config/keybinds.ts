@@ -1,9 +1,9 @@
 import { COMPOSITOR } from "shoji_wm";
-import { WINDOW_MANAGER } from "./wm";
-import { queueBroadcast } from "./ipc";
-import { toggleAnimations } from "../manager/window-animation";
+import { WINDOW_MANAGER } from "../session/wm";
+import { queueBroadcast } from "../ipc/server";
+import { toggleAnimations } from "../lib/animation";
 import { codeOpaque } from "./theme";
-import { notify } from "./utils";
+import { notify } from "../lib/utils";
 
 // Ported from Hyprland's utils/keybinds.lua. Shell calls go through `astralia
 // <cmd>`, apps through `astralia-open <kind>`.

@@ -1,14 +1,22 @@
 import {
   COMPOSITOR,
-  createPoll,
-  markManagedWindowDirty,
   read,
-  type PollHandle,
+  markManagedWindowDirty,
   type WaylandWindow,
 } from "shoji_wm";
 import type { ManagedWindowRect } from "shoji_wm/types";
-import { clamp, inset, centerX } from "./geometry";
-import { debug } from "./debug";
+import { TILE_GAP, type ColumnAlign } from "../config/constants";
+import {
+  copyRect,
+  sameRect,
+  tween,
+  stopTween,
+  WINDOW_MANAGEMENT_EASING,
+  TILE_ANIMATION_DURATION,
+  resetSlide,
+} from "../lib/animation";
+import { debug } from "../lib/debug";
+import { clamp, centerX } from "../lib/geometry";
 import {
   MANAGED_WINDOW_ONLY_ANIMATION,
   withoutSSD,
@@ -22,43 +30,18 @@ import {
   WINDOW_STATE_WORKSPACE_OFFSET_Y,
   WINDOW_STATE_WORKSPACE_OPACITY,
   WINDOW_STATE_TILE_DRAGGING,
-  WINDOW_STATE_FLOATING,
-  WINDOW_STATE_VISIBLE_OUTPUTS,
   WINDOW_STATE_FLOATING_RECT,
   WINDOW_STATE_SNAP_ZONE,
   WINDOW_STATE_SNAP_MONITOR,
-  WINDOW_STATE_MANUAL_FLOAT,
-} from "./window-state";
-import {
-  WORKSPACE_KINETIC_SCROLL_MIN_VELOCITY,
-  WORKSPACE_KINETIC_SCROLL_MAX_VELOCITY,
-  WORKSPACE_KINETIC_SCROLL_STOP_VELOCITY,
-  WORKSPACE_KINETIC_SCROLL_TIME_CONSTANT_MS,
-  WORKSPACE_KINETIC_SCROLL_FALLBACK_REFRESH_RATE,
-  TILE_GAP,
-  type ColumnAlign,
-  TILE_COLUMNS_MIN,
-  TILE_COLUMNS_MAX,
-  TILE_MIN_WIDTH,
-} from "./constants";
-import type { SavedWorkspace, SavedWindow } from "./types";
-import {
-  copyRect,
-  sameRect,
-  tween,
-  stopTween,
-  WINDOW_MANAGEMENT_EASING,
-  TILE_ANIMATION_DURATION,
-  WORKSPACE_SWITCH_ANIMATION_DURATION,
-  slideWindow,
-  resetSlide,
-  cancelSlide,
-} from "./window-animation";
+} from "../lib/window-state";
+import { areRelated } from "./dialogs";
+import { isFloating, centered, toContent, toScreen } from "./floating";
+import { Scroll } from "./scroll";
+import type { SavedWorkspace, SavedWindow } from "./snapshot";
+import { Tiling } from "./tiling";
+import { Visibility } from "./visibility";
 
-// =========
-// WORKSPACE
-// =========
-interface LayoutOptions {
+export interface LayoutOptions {
   suppressSSDRebuild?: boolean;
   animate?: boolean;
   preserveMissingActive?: boolean;
@@ -67,34 +50,25 @@ interface LayoutOptions {
   // animOpen's swipe+fade is the only visible open transition.
   newWindowId?: string;
 }
+
+// One workspace: which windows are on it, their order, selection and layout.
 export class Workspace {
-  public index: number;
+  public readonly index: number;
+  public readonly monitor: string;
   private readonly windows: WaylandWindow[] = [];
   private readonly naturalRootRect: (
     window: WaylandWindow,
   ) => ManagedWindowRect;
-  private readonly monocleRootRect: (
-    window: WaylandWindow,
-  ) => ManagedWindowRect;
   private readonly activeWorkspaceIndex: (monitor: string) => number;
-  private readonly defaultMaxColumns: (monitor: string) => number;
-  private readonly restoredWindowStateById = new Map<
-    string,
-    SavedWindow
-  >();
+  private readonly restoredWindowStateById = new Map<string, SavedWindow>();
+  private readonly tiling: Tiling;
+  private readonly scroll: Scroll;
+  private readonly visibility: Visibility;
   private selectedId: string | null = null;
-  private visibilityAnimationToken = 0;
   private draggingWindowId: string | null = null;
   // Captured during layout so the bar can preview where it will land.
   private lastDraggingSlotRect: ManagedWindowRect | null = null;
   private lastAppliedTileViewportRect: ManagedWindowRect | null = null;
-  private scrollOffset = 0;
-  private kineticScrollPoll: PollHandle | null = null;
-  private kineticScrollToken = 0;
-  private columnOverride: number | null = null;
-  private strictColumns = false;
-  private columnAlign: ColumnAlign = "center";
-  public monitor: string;
 
   public constructor(
     index: number,
@@ -107,9 +81,20 @@ export class Workspace {
     this.index = index;
     this.monitor = monitor;
     this.naturalRootRect = naturalRootRect;
-    this.monocleRootRect = monocleRootRect;
     this.activeWorkspaceIndex = activeWorkspaceIndex;
-    this.defaultMaxColumns = defaultMaxColumns;
+    this.tiling = new Tiling(
+      monitor,
+      naturalRootRect,
+      monocleRootRect,
+      defaultMaxColumns,
+    );
+    this.scroll = new Scroll(
+      monitor,
+      this.tiling,
+      () => this.tiles(),
+      (options) => this.layout(options),
+    );
+    this.visibility = new Visibility(monitor, this.windows);
   }
 
   // ==========
@@ -127,7 +112,7 @@ export class Workspace {
     }
     this.windows.push(window);
     const restored = this.restoredWindowStateById.get(window.id);
-    const isTileableInCurrentMode = !this.isFloating(window);
+    const isTileableInCurrentMode = !isFloating(window);
     if (!restored && isTileableInCurrentMode) {
       this.selectedId = window.id;
     }
@@ -147,9 +132,7 @@ export class Workspace {
       );
       window.state[WINDOW_STATE_RESTORE_RECT].set(restored.restoreRect ?? null);
       window.state[WINDOW_STATE_SNAP_ZONE].set(restored.snapZone ?? null);
-      window.state[WINDOW_STATE_SNAP_MONITOR].set(
-        restored.snapMonitor ?? null,
-      );
+      window.state[WINDOW_STATE_SNAP_MONITOR].set(restored.snapMonitor ?? null);
       window.state[WINDOW_STATE_MINIMIZED].set(restored.minimized);
       window.state[WINDOW_STATE_MINIMIZE_VISUAL_IDLE].set(restored.minimized);
     }
@@ -157,18 +140,22 @@ export class Workspace {
     window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(visible);
     window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(0);
     window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(visible ? 1 : 0);
-    this.syncFlags(window);
+    this.visibility.syncFlags(window);
 
     if (!COMPOSITOR.output.list.includes(this.monitor)) {
       return restored !== undefined;
     }
 
-    if (!this.isFloating(window)) {
-      const initialRect = this.centered(window);
+    if (!isFloating(window)) {
+      const initialRect = centered(
+        window,
+        this.monitor,
+        this.naturalRootRect(window),
+      );
       window.state[WINDOW_STATE_FLOATING_RECT].set(
         restored?.floatingRect ?? initialRect,
       );
-      this.reveal(window);
+      this.scroll.reveal(window);
       this.layout({
         suppressSSDRebuild: false,
         animate: restored === undefined,
@@ -176,13 +163,16 @@ export class Workspace {
         newWindowId: restored === undefined ? window.id : undefined,
       });
     } else {
-      const initialRect = this.centered(window);
+      const initialRect = centered(
+        window,
+        this.monitor,
+        this.naturalRootRect(window),
+      );
       const contentRect =
-        restored?.floatingRect ??
-        this.toContent(initialRect);
+        restored?.floatingRect ?? toContent(initialRect, this.scroll.offset);
       window.state[WINDOW_STATE_FLOATING_RECT].set(contentRect);
       window.state[WINDOW_STATE_RECT].set(
-        this.toScreen(contentRect),
+        toScreen(contentRect, this.scroll.offset),
       );
     }
     debug("ws.add", {
@@ -190,7 +180,7 @@ export class Workspace {
       index: this.index,
       windowId: window.id,
       restored: restored !== undefined,
-      floating: this.isFloating(window),
+      floating: isFloating(window),
       selectedId: this.selectedId,
       windowIds: this.windows.map((window) => window.id),
       rect: window.state[WINDOW_STATE_RECT](),
@@ -210,9 +200,7 @@ export class Workspace {
       let nextFocus: WaylandWindow | null = null;
       if (this.selectedId === window.id) {
         nextFocus =
-          this.tiles()[
-          Math.min(index, this.tiles().length - 1)
-          ] ?? null;
+          this.tiles()[Math.min(index, this.tiles().length - 1)] ?? null;
         this.selectedId = nextFocus?.id ?? null;
       }
       return nextFocus;
@@ -236,8 +224,7 @@ export class Workspace {
     }
     this.windows.splice(index, 1);
     if (this.selectedId === window.id) {
-      this.selectedId =
-        this.selected(this.tiles())?.id ?? null;
+      this.selectedId = this.selected(this.tiles())?.id ?? null;
     }
   }
 
@@ -281,10 +268,7 @@ export class Workspace {
     return this.windows;
   }
 
-  public receive(
-    window: WaylandWindow,
-    snapshot: SavedWindow,
-  ): boolean {
+  public receive(window: WaylandWindow, snapshot: SavedWindow): boolean {
     this.restoredWindowStateById.set(window.id, snapshot);
     return this.add(window);
   }
@@ -297,41 +281,34 @@ export class Workspace {
   // FOCUS
   // =====
   public select(window: WaylandWindow) {
-    if (this.isFloating(window)) {
+    if (isFloating(window)) {
       return;
     }
     if (this.selectedId === window.id) {
       return;
     }
     this.selectedId = window.id;
-    this.reveal(window);
+    this.scroll.reveal(window);
     this.layout();
   }
 
   // Unlike reveal, force-centers even if already visible ("go to").
   public panTo(window: WaylandWindow) {
-    if (this.isFloating(window)) {
+    if (isFloating(window)) {
       return;
     }
     this.selectedId = window.id;
-    this.reveal(window, { force: true });
+    this.scroll.reveal(window, { force: true });
     this.layout();
   }
 
   public hoverFocus(window: WaylandWindow): WaylandWindow | undefined {
-    if (
-      !this.has(window) ||
-      window.state[WINDOW_STATE_MINIMIZED]()
-    ) {
+    if (!this.has(window) || window.state[WINDOW_STATE_MINIMIZED]()) {
       return undefined;
     }
 
     const focused = this.focused();
-    if (
-      focused &&
-      focused.id !== window.id &&
-      this.areRelated(focused, window)
-    ) {
+    if (focused && focused.id !== window.id && areRelated(focused, window)) {
       return undefined;
     }
 
@@ -339,7 +316,7 @@ export class Workspace {
       return undefined;
     }
 
-    if (!this.isFloating(window)) {
+    if (!isFloating(window)) {
       const previousActiveWindowId = this.selectedId;
       this.selectedId = window.id;
       if (previousActiveWindowId !== window.id) {
@@ -348,36 +325,6 @@ export class Workspace {
     }
     window.focus();
     return window;
-  }
-
-  private areRelated(a: WaylandWindow, b: WaylandWindow): boolean {
-    return (
-      this.isDialogOf(a, b) ||
-      this.isDialogOf(b, a) ||
-      this.sameAppDialog(a, b)
-    );
-  }
-
-  private isDialogOf(
-    child: WaylandWindow,
-    parent: WaylandWindow,
-  ): boolean {
-    return child.isTransient() && child.parentId() === parent.id;
-  }
-
-  private sameAppDialog(
-    a: WaylandWindow,
-    b: WaylandWindow,
-  ): boolean {
-    const transient = this.isFloating(a) && a.isTransient() ? a : null;
-    const other =
-      transient === a ? b : this.isFloating(b) && b.isTransient() ? b : null;
-    if (!transient || !other || transient.parentId()) {
-      return false;
-    }
-
-    const transientAppId = transient.appId();
-    return transientAppId !== undefined && transientAppId === other.appId();
   }
 
   /** Whether there was a further tile to focus. */
@@ -399,7 +346,7 @@ export class Workspace {
       return false;
     }
     this.selectedId = tileable[nextIndex].id;
-    this.reveal(tileable[nextIndex]);
+    this.scroll.reveal(tileable[nextIndex]);
     this.layout();
     this.focusSelected();
     return true;
@@ -410,7 +357,7 @@ export class Workspace {
     direction: -1 | 1,
   ): number | undefined {
     const focused = this.focused();
-    if (!focused || !this.isFloating(focused)) {
+    if (!focused || !isFloating(focused)) {
       return undefined;
     }
 
@@ -435,9 +382,7 @@ export class Workspace {
 
   /** Whether there was a selected window to focus. */
   public focusSelected(): boolean {
-    const active = this.windows.find(
-      (window) => window.id === this.selectedId,
-    );
+    const active = this.windows.find((window) => window.id === this.selectedId);
     active?.focus();
     return active !== undefined;
   }
@@ -459,7 +404,7 @@ export class Workspace {
   // via before/after position, used by WindowManager.moveWindow
   // to decide whether to fall back to a cross-monitor move.
   public shift(window: WaylandWindow, direction: -1 | 1): boolean {
-    if (this.isFloating(window)) {
+    if (isFloating(window)) {
       return false;
     }
 
@@ -474,10 +419,10 @@ export class Workspace {
       return false;
     }
 
-    this.stopFling();
+    this.scroll.stopFling();
     this.selectedId = window.id;
     this.moveTo(window, nextIndex);
-    this.reveal(window);
+    this.scroll.reveal(window);
     this.layout();
     window.focus();
     return true;
@@ -488,7 +433,7 @@ export class Workspace {
       return;
     }
 
-    const nextViewportRect = this.viewport();
+    const nextViewportRect = this.tiling.viewport();
     if (
       this.lastAppliedTileViewportRect &&
       sameRect(this.lastAppliedTileViewportRect, nextViewportRect)
@@ -507,9 +452,7 @@ export class Workspace {
     const animate = options.animate ?? true;
     const suppressSSDRebuild = options.suppressSSDRebuild ?? true;
     const animationOptions =
-      animate && suppressSSDRebuild
-        ? MANAGED_WINDOW_ONLY_ANIMATION
-        : undefined;
+      animate && suppressSSDRebuild ? MANAGED_WINDOW_ONLY_ANIMATION : undefined;
 
     if (tileable.length === 0) {
       this.selectedId = null;
@@ -533,43 +476,34 @@ export class Workspace {
       }
     }
 
-    this.clampScroll(tileable.length);
+    this.scroll.clampScroll(tileable.length);
 
-    const viewportRect = this.viewport();
+    const viewportRect = this.tiling.viewport();
     this.lastAppliedTileViewportRect = copyRect(viewportRect);
     const tileHeight = read(viewportRect.height);
     const viewportWidth = read(viewportRect.width);
-    const contentWidth = this.rowWidth(tileable, viewportRect);
-    // Ports Hyprland's scrollumns layout.lua `align_shift` — when the row is
-    // narrower than the viewport (strict mode, or fewer windows than columns),
-    // place it left, right or centered.
-    const slack = Math.max(0, viewportWidth - contentWidth);
-    const alignShift =
-      this.columnAlign === "left"
-        ? 0
-        : this.columnAlign === "right"
-          ? slack
-          : slack / 2;
-    let nextX = read(viewportRect.x) - this.scrollOffset + alignShift;
+    const contentWidth = this.tiling.rowWidth(tileable, viewportRect);
+    const alignShift = this.tiling.alignShift(viewportWidth, contentWidth);
+    let nextX = read(viewportRect.x) - this.scroll.offset + alignShift;
     const appliedRects: Record<string, ManagedWindowRect> = {};
     this.lastDraggingSlotRect = null;
 
     tileable.forEach((window, index) => {
-      const tileWidth = this.colWidth(
+      const tileWidth = this.tiling.colWidth(
         window,
         viewportRect,
         tileable.length,
       );
       const rect = window.state[WINDOW_STATE_FULLSCREEN]()
-        ? this.outputRect(window)
+        ? this.tiling.outputRect(window)
         : window.state[WINDOW_STATE_MONOCLE]()
-          ? this.monocleAt(window, nextX)
+          ? this.tiling.monocleAt(window, nextX)
           : {
-            x: nextX,
-            y: read(viewportRect.y),
-            width: tileWidth,
-            height: tileHeight,
-          };
+              x: nextX,
+              y: read(viewportRect.y),
+              width: tileWidth,
+              height: tileHeight,
+            };
       appliedRects[window.id] = rect;
       if (window.id === this.draggingWindowId) {
         this.lastDraggingSlotRect = rect;
@@ -600,7 +534,7 @@ export class Workspace {
       animate,
       suppressSSDRebuild,
       selectedId: this.selectedId,
-      scrollOffset: this.scrollOffset,
+      scrollOffset: this.scroll.offset,
       tileableWindowIds: tileable.map((window) => window.id),
       floatingWindowIds: this.floats().map((window) => window.id),
       appliedRects,
@@ -630,33 +564,24 @@ export class Workspace {
   }
 
   public isFloating(window: WaylandWindow): boolean {
-    return (
-      !window.isResizable() ||
-      window.isTransient() ||
-      window.state[WINDOW_STATE_MANUAL_FLOAT]()
-    );
+    return isFloating(window);
   }
 
   private tiles(): WaylandWindow[] {
     return this.windows.filter(
       (window) =>
-        !this.isFloating(window) && !window.state[WINDOW_STATE_MINIMIZED](),
+        !isFloating(window) && !window.state[WINDOW_STATE_MINIMIZED](),
     );
   }
 
-  private dropIndex(
-    window: WaylandWindow,
-    pointerX: number,
-  ): number {
-    const tileable = this.tiles().filter(
-      (current) => current.id !== window.id,
-    );
-    const viewportRect = this.viewport();
-    const contentX = pointerX - read(viewportRect.x) + this.scrollOffset;
+  private dropIndex(window: WaylandWindow, pointerX: number): number {
+    const tileable = this.tiles().filter((current) => current.id !== window.id);
+    const viewportRect = this.tiling.viewport();
+    const contentX = pointerX - read(viewportRect.x) + this.scroll.offset;
     let left = 0;
 
     for (let index = 0; index < tileable.length; index++) {
-      const width = this.colWidth(
+      const width = this.tiling.colWidth(
         tileable[index],
         viewportRect,
         tileable.length,
@@ -692,183 +617,36 @@ export class Workspace {
 
     let lastTileableIndex = -1;
     for (let index = 0; index < this.windows.length; index++) {
-      if (!this.isFloating(this.windows[index])) {
+      if (!isFloating(this.windows[index])) {
         lastTileableIndex = index;
       }
     }
     this.windows.splice(lastTileableIndex + 1, 0, window);
   }
 
-  private colWidth(
-    window: WaylandWindow,
-    viewportRect: ManagedWindowRect,
-    tileCount: number,
-  ): number {
-    if (window.state[WINDOW_STATE_MONOCLE]()) {
-      return read(this.monocleRootRect(window).width);
-    }
-
-    const maxColumns = this.columns();
-    const visibleCols = this.strictColumns
-      ? maxColumns
-      : Math.max(1, Math.min(tileCount, maxColumns));
-    const colWidth =
-      (read(viewportRect.width) - (visibleCols - 1) * TILE_GAP) / visibleCols;
-    const minWidth = this.minWidth(window, viewportRect);
-    return clamp(
-      colWidth,
-      minWidth,
-      Math.max(minWidth, this.maxWidth(window)),
-    );
-  }
-
-  // Ports Hyprland's scrollumns layout.lua M.bump/toggle_strict/reset —
-  // per-workspace column count + strict-padding override, same [1,6] clamp.
-  // Effective column count: the override, or the per-monitor default.
-  public columns(): number {
-    return this.columnOverride ?? this.defaultMaxColumns(this.monitor);
-  }
-
-  // Bumps the override by `delta` and re-applies layout.
   public bumpColumns(delta: number): number {
-    this.columnOverride = clamp(
-      this.columns() + delta,
-      TILE_COLUMNS_MIN,
-      TILE_COLUMNS_MAX,
-    );
+    const columns = this.tiling.bump(delta);
     this.layout();
-    return this.columnOverride;
+    return columns;
   }
 
   public toggleStrict(): boolean {
-    this.strictColumns = !this.strictColumns;
+    const strict = this.tiling.toggleStrict();
     this.layout();
-    return this.strictColumns;
+    return strict;
   }
 
   public align(align: ColumnAlign): void {
-    this.columnAlign = align;
+    this.tiling.align(align);
     this.layout();
   }
 
   public reset(): void {
-    this.columnOverride = null;
-    this.strictColumns = false;
-    this.columnAlign = "center";
+    this.tiling.reset();
     for (const window of this.windows) {
       window.state[WINDOW_STATE_MONOCLE].set(false);
     }
     this.layout();
-  }
-
-  private monocleAt(
-    window: WaylandWindow,
-    x: number,
-  ): ManagedWindowRect {
-    const monocleRect = this.monocleRootRect(window);
-    return {
-      x,
-      y: read(monocleRect.y),
-      width: read(monocleRect.width),
-      height: read(monocleRect.height),
-    };
-  }
-
-  private minWidth(
-    window: WaylandWindow,
-    viewportRect: ManagedWindowRect,
-  ): number {
-    const constraints = window.sizeConstraints();
-    const extra = this.chromeWidth(window);
-    return Math.max(
-      TILE_MIN_WIDTH,
-      (constraints.min?.width ?? 1) + extra,
-      read(viewportRect.width) * 0.2,
-    );
-  }
-
-  private maxWidth(window: WaylandWindow): number {
-    const constraints = window.sizeConstraints();
-    const extra = this.chromeWidth(window);
-    const max = constraints.max?.width;
-    return max && max > 0 ? max + extra : Number.POSITIVE_INFINITY;
-  }
-
-  private chromeWidth(window: WaylandWindow): number {
-    const natural = this.naturalRootRect(window);
-    return Math.max(0, read(natural.width) - window.position.width);
-  }
-
-  private colLeft(
-    tileable: WaylandWindow[],
-    index: number,
-    viewportRect: ManagedWindowRect,
-  ): number {
-    let left = 0;
-    for (let i = 0; i < index; i++) {
-      left +=
-        this.colWidth(tileable[i], viewportRect, tileable.length) +
-        TILE_GAP;
-    }
-    return left;
-  }
-
-  private rowWidth(
-    tileable: WaylandWindow[],
-    viewportRect: ManagedWindowRect,
-  ): number {
-    if (tileable.length === 0) {
-      return 0;
-    }
-    return (
-      tileable.reduce(
-        (sum, window) =>
-          sum +
-          this.colWidth(window, viewportRect, tileable.length),
-        0,
-      ) +
-      (tileable.length - 1) * TILE_GAP
-    );
-  }
-
-  private viewport(): ManagedWindowRect {
-    const monitor = COMPOSITOR.output.current[this.monitor];
-    const usableRect = COMPOSITOR.layer.usableArea(this.monitor);
-    const base =
-      usableRect ??
-      (monitor?.resolution
-        ? {
-          x: monitor.position.x,
-          y: monitor.position.y,
-          width: monitor.resolution.width / monitor.scale,
-          height: monitor.resolution.height / monitor.scale,
-        }
-        : {
-          x: 0,
-          y: 0,
-          width: 1280,
-          height: 720,
-        });
-
-    return inset(base, {
-      top: TILE_GAP,
-      right: TILE_GAP,
-      bottom: TILE_GAP,
-      left: TILE_GAP,
-    });
-  }
-
-  private outputRect(window: WaylandWindow): ManagedWindowRect {
-    const monitor = COMPOSITOR.output.current[this.monitor];
-    if (monitor?.resolution) {
-      return {
-        x: monitor.position.x,
-        y: monitor.position.y,
-        width: monitor.resolution.width / monitor.scale,
-        height: monitor.resolution.height / monitor.scale,
-      };
-    }
-    return window.state[WINDOW_STATE_RECT]();
   }
 
   // ========
@@ -880,32 +658,27 @@ export class Workspace {
     }
     const visible = this.isShown();
     this.selectedId = window.id;
-    this.syncFlags(window);
+    this.visibility.syncFlags(window);
     resetSlide(window, visible);
     window.state[WINDOW_STATE_FLOATING_RECT].set(
-      this.toContent(rect),
+      toContent(rect, this.scroll.offset),
     );
     stopTween(window, WINDOW_STATE_RECT);
     window.state[WINDOW_STATE_RECT].set(rect);
   }
 
-  public saveFloat(
-    window: WaylandWindow,
-    viewportRect: ManagedWindowRect,
-  ) {
-    if (!this.isFloating(window)) {
+  public saveFloat(window: WaylandWindow, viewportRect: ManagedWindowRect) {
+    if (!isFloating(window)) {
       return;
     }
     window.state[WINDOW_STATE_FLOATING_RECT].set(
-      this.toContent(viewportRect),
+      toContent(viewportRect, this.scroll.offset),
     );
   }
 
-
   public floats(): WaylandWindow[] {
     return this.windows.filter(
-      (window) =>
-        this.isFloating(window) && !window.state[WINDOW_STATE_MINIMIZED](),
+      (window) => isFloating(window) && !window.state[WINDOW_STATE_MINIMIZED](),
     );
   }
 
@@ -920,11 +693,12 @@ export class Workspace {
       }
       const contentRect =
         window.state[WINDOW_STATE_FLOATING_RECT]() ??
-        this.toContent(
-          this.centered(window),
+        toContent(
+          centered(window, this.monitor, this.naturalRootRect(window)),
+          this.scroll.offset,
         );
       window.state[WINDOW_STATE_FLOATING_RECT].set(contentRect);
-      const rect = this.toScreen(contentRect);
+      const rect = toScreen(contentRect, this.scroll.offset);
       if (animate) {
         tween(
           window,
@@ -949,61 +723,6 @@ export class Workspace {
     }
   }
 
-  private centered(window: WaylandWindow): ManagedWindowRect {
-    const sizeRect = this.naturalRootRect(window);
-    const monitor = COMPOSITOR.output.current[this.monitor];
-    if (!monitor?.resolution) {
-      return sizeRect;
-    }
-
-    const usableRect = COMPOSITOR.layer.usableArea(this.monitor);
-    const logicalWidth =
-      usableRect?.width ?? monitor.resolution.width / monitor.scale;
-    const logicalHeight =
-      usableRect?.height ?? monitor.resolution.height / monitor.scale;
-    const logicalX = usableRect?.x ?? monitor.position.x;
-    const logicalY = usableRect?.y ?? monitor.position.y;
-
-    let width = read(sizeRect.width);
-    let height = read(sizeRect.height);
-    // Just-committed clients report ≈0 size — fall back, don't freeze it in.
-    const DEGENERATE_SIZE_PX = 50;
-    if (width < DEGENERATE_SIZE_PX || height < DEGENERATE_SIZE_PX) {
-      width = Math.round(logicalWidth * 0.6);
-      height = Math.round(logicalHeight * 0.7);
-    }
-
-    return {
-      x: logicalX + (logicalWidth - width) / 2,
-      y: logicalY + (logicalHeight - height) / 2,
-      width,
-      height,
-    };
-  }
-
-  private toContent(
-    rect: ManagedWindowRect,
-  ): ManagedWindowRect {
-    return {
-      x: read(rect.x) + this.scrollOffset,
-      y: read(rect.y),
-      width: read(rect.width),
-      height: read(rect.height),
-    };
-  }
-
-  private toScreen(
-    rect: ManagedWindowRect,
-  ): ManagedWindowRect {
-    return {
-      x: read(rect.x) - this.scrollOffset,
-      y: read(rect.y),
-      width: read(rect.width),
-      height: read(rect.height),
-    };
-  }
-
-
   // =========
   // TILE DRAG
   // =========
@@ -1012,7 +731,7 @@ export class Workspace {
   }
 
   public dragStart(window: WaylandWindow, rect: ManagedWindowRect) {
-    if (this.isFloating(window)) {
+    if (isFloating(window)) {
       return;
     }
     this.selectedId = window.id;
@@ -1024,7 +743,7 @@ export class Workspace {
       window.unmaximize();
     }
     window.state[WINDOW_STATE_TILE_DRAGGING].set(true);
-    this.syncFlags(window);
+    this.visibility.syncFlags(window);
     window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(true);
     window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(0);
     window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(1);
@@ -1041,7 +760,7 @@ export class Workspace {
     this.selectedId = window.id;
     this.draggingWindowId = window.id;
     window.state[WINDOW_STATE_TILE_DRAGGING].set(true);
-    this.syncFlags(window);
+    this.visibility.syncFlags(window);
     window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(true);
     window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(0);
     window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(visible ? 1 : 0);
@@ -1058,13 +777,10 @@ export class Workspace {
       this.dragStart(window, rect);
     }
     this.selectedId = window.id;
-    this.moveTo(
-      window,
-      this.dropIndex(window, pointerX),
-    );
+    this.moveTo(window, this.dropIndex(window, pointerX));
     stopTween(window, WINDOW_STATE_RECT);
     window.state[WINDOW_STATE_RECT].set(rect);
-    this.reveal(window);
+    this.scroll.reveal(window);
     this.layout();
   }
 
@@ -1074,12 +790,12 @@ export class Workspace {
     }
     this.draggingWindowId = null;
     window.state[WINDOW_STATE_TILE_DRAGGING].set(false);
-    this.syncFlags(window);
+    this.visibility.syncFlags(window);
     window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(0);
     window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(this.isShown() ? 1 : 0);
     if (!cancelled) {
       this.selectedId = window.id;
-      this.reveal(window);
+      this.scroll.reveal(window);
     }
     this.layout();
     if (!cancelled && this.isShown()) {
@@ -1087,233 +803,42 @@ export class Workspace {
     }
   }
 
-  // ======
-  // SCROLL
-  // ======
+  // ===================
+  // SCROLL & VISIBILITY
+  // ===================
   public scrollBy(
     deltaX: number,
-    options: {
+    options?: {
       stopKinetic?: boolean;
       suppressSSDRebuild?: boolean;
       cancelRectAnimations?: boolean;
-    } = {},
+    },
   ): boolean {
-    if (deltaX === 0) {
-      return false;
-    }
-    if (options.stopKinetic !== false) {
-      this.stopFling();
-    }
-
-    const before = this.scrollOffset;
-    this.scrollOffset += deltaX;
-    const tileable = this.tiles();
-    this.clampScroll(tileable.length);
-    if (this.scrollOffset === before) {
-      return false;
-    }
-
-    const cancelRectAnimations = options.cancelRectAnimations ?? true;
-    const apply = () =>
-      this.layout({
-        animate: false,
-        preserveMissingActive: true,
-        cancelRectAnimations,
-      });
-    if (options.suppressSSDRebuild === false) {
-      apply();
-    } else {
-      withoutSSD(apply, { strict: true });
-    }
-    for (const window of tileable) {
-      markManagedWindowDirty(window.id);
-    }
-    return true;
+    return this.scroll.scrollBy(deltaX, options);
   }
 
-  public fling(
-    initialVelocityX: number,
-    onFrame?: () => void,
-  ): void {
-    this.stopFling();
-    if (Math.abs(initialVelocityX) < WORKSPACE_KINETIC_SCROLL_MIN_VELOCITY) {
-      return;
-    }
-
-    let velocityX = clamp(
-      initialVelocityX,
-      -WORKSPACE_KINETIC_SCROLL_MAX_VELOCITY,
-      WORKSPACE_KINETIC_SCROLL_MAX_VELOCITY,
-    );
-    let lastTime: number | null = null;
-    const token = this.kineticScrollToken + 1;
-    this.kineticScrollToken = token;
-    const intervalMs = this.frameMs();
-    let firstStep = true;
-
-    const step = (dtMs: number): boolean => {
-      const deltaX = (velocityX * dtMs) / 1000;
-      const scrolled = this.scrollBy(deltaX, {
-        stopKinetic: false,
-        cancelRectAnimations: firstStep,
-      });
-      firstStep = false;
-      if (!scrolled) {
-        this.stopFling();
-        return false;
-      }
-
-      onFrame?.();
-
-      velocityX *= Math.exp(-dtMs / WORKSPACE_KINETIC_SCROLL_TIME_CONSTANT_MS);
-      if (Math.abs(velocityX) < WORKSPACE_KINETIC_SCROLL_STOP_VELOCITY) {
-        this.stopFling();
-        return false;
-      }
-
-      return true;
-    };
-
-    if (!step(intervalMs)) {
-      return;
-    }
-
-    this.kineticScrollPoll = createPoll(
-      intervalMs,
-      (handle) => {
-        if (this.kineticScrollToken !== token) {
-          handle.cancel();
-          if (this.kineticScrollPoll === handle) {
-            this.kineticScrollPoll = null;
-          }
-          return;
-        }
-
-        const now = handle.nowMs;
-        const dtMs = Math.max(
-          1,
-          lastTime === null ? intervalMs : now - lastTime,
-        );
-        lastTime = now;
-        step(dtMs);
-      },
-      { output: this.monitor, dirty: "none" },
-    );
+  public fling(initialVelocityX: number, onFrame?: () => void): void {
+    this.scroll.fling(initialVelocityX, onFrame);
   }
 
   public stopFling(): void {
-    this.kineticScrollToken += 1;
-    if (this.kineticScrollPoll) {
-      this.kineticScrollPoll.cancel();
-      this.kineticScrollPoll = null;
-    }
+    this.scroll.stopFling();
   }
 
-  private frameMs(): number {
-    const refreshRate =
-      COMPOSITOR.output.current[this.monitor]?.resolution?.refreshRate ??
-      WORKSPACE_KINETIC_SCROLL_FALLBACK_REFRESH_RATE;
-    return 1000 / Math.max(1, refreshRate);
-  }
-
-  private reveal(
-    window: WaylandWindow,
-    options: { force?: boolean } = {},
-  ) {
-    this.stopFling();
-
-    const tileable = this.tiles();
-    const index = tileable.findIndex((current) => current.id === window.id);
-    if (index < 0) {
-      return;
-    }
-
-    const viewportRect = this.viewport();
-    const viewportWidth = read(viewportRect.width);
-    const windowLeft = this.colLeft(tileable, index, viewportRect);
-    const windowRight =
-      windowLeft +
-      this.colWidth(window, viewportRect, tileable.length);
-
-    if (window.state[WINDOW_STATE_MONOCLE]() || options.force) {
-      // `force` (dock "go to") always pans, even if already on-screen.
-      this.scrollOffset =
-        windowLeft + (windowRight - windowLeft) / 2 - viewportWidth / 2;
-    } else if (windowLeft < this.scrollOffset) {
-      this.scrollOffset = windowLeft;
-    } else if (windowRight > this.scrollOffset + viewportWidth) {
-      this.scrollOffset = windowRight - viewportWidth;
-    }
-
-    this.clampScroll(tileable.length);
-  }
-
-  private clampScroll(tileCount: number) {
-    const tileable = this.tiles();
-    const viewportRect = this.viewport();
-    const viewportWidth = read(viewportRect.width);
-    const contentWidth = this.rowWidth(
-      tileable.slice(0, tileCount),
-      viewportRect,
-    );
-    const maxScrollOffset = Math.max(0, contentWidth - viewportWidth);
-    this.scrollOffset = clamp(this.scrollOffset, 0, maxScrollOffset);
-  }
-
-  // ========================
-  // VISIBILITY & TRANSITIONS
-  // ========================
   public isShown(): boolean {
     return this.activeWorkspaceIndex(this.monitor) === this.index;
   }
 
   public setShown(visible: boolean) {
-    this.visibilityAnimationToken += 1;
-    for (const window of this.windows) {
-      this.syncFlags(window);
-      if (window.state[WINDOW_STATE_TILE_DRAGGING]()) {
-        window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(true);
-        window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(0);
-        window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(1);
-        continue;
-      }
-      window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(visible);
-      window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(0);
-      window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(visible ? 1 : 0);
-    }
+    this.visibility.setShown(visible);
   }
 
   public pose(offsetY: number, opacity: number) {
-    this.visibilityAnimationToken += 1;
-    for (const window of this.windows) {
-      this.syncFlags(window);
-      if (window.state[WINDOW_STATE_TILE_DRAGGING]()) {
-        window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(true);
-        window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(0);
-        window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(1);
-        continue;
-      }
-      window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(true);
-      window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(offsetY);
-      window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(opacity);
-    }
+    this.visibility.pose(offsetY, opacity);
   }
 
   public swipePose(offsetY: number, opacity: number) {
-    this.visibilityAnimationToken += 1;
-    for (const window of this.windows) {
-      this.syncFlags(window);
-      cancelSlide(window);
-      if (window.state[WINDOW_STATE_TILE_DRAGGING]()) {
-        window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(true);
-        window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(0);
-        window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(1);
-        continue;
-      }
-      window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(true);
-      window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(offsetY);
-      window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(opacity);
-    }
+    this.visibility.swipePose(offsetY, opacity);
   }
 
   public slide(options: {
@@ -1323,51 +848,7 @@ export class Workspace {
     toOpacity: number;
     visibleAfter: boolean;
   }) {
-    const token = this.visibilityAnimationToken + 1;
-    this.visibilityAnimationToken = token;
-
-    for (const window of this.windows) {
-      this.syncFlags(window);
-      if (window.state[WINDOW_STATE_TILE_DRAGGING]()) {
-        window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(true);
-        window.state[WINDOW_STATE_WORKSPACE_OFFSET_Y].set(0);
-        window.state[WINDOW_STATE_WORKSPACE_OPACITY].set(1);
-        continue;
-      }
-      // Schedule before flipping VISIBLE — matches prepare's ordering.
-      slideWindow(
-        window,
-        options.fromOffsetY,
-        options.toOffsetY,
-        options.fromOpacity,
-        options.toOpacity,
-        WINDOW_MANAGEMENT_EASING,
-        WORKSPACE_SWITCH_ANIMATION_DURATION,
-      );
-      window.state[WINDOW_STATE_WORKSPACE_VISIBLE].set(true);
-    }
-
-    const VISIBILITY_COMMIT_BEFORE_END_MS = 32;
-
-    setTimeout(
-      () => {
-        if (this.visibilityAnimationToken !== token) {
-          return;
-        }
-        withoutSSD(() => {
-          this.setShown(options.visibleAfter);
-        });
-      },
-      Math.max(
-        0,
-        WORKSPACE_SWITCH_ANIMATION_DURATION - VISIBILITY_COMMIT_BEFORE_END_MS,
-      ),
-    );
-  }
-
-  private syncFlags(window: WaylandWindow) {
-    window.state[WINDOW_STATE_FLOATING].set(this.isFloating(window));
-    window.state[WINDOW_STATE_VISIBLE_OUTPUTS].set([this.monitor]);
+    this.visibility.slide(options);
   }
 
   // ===========
@@ -1378,14 +859,14 @@ export class Workspace {
       monitor: this.monitor,
       index: this.index,
       selectedId: this.selectedId,
-      scrollOffset: this.scrollOffset,
+      scrollOffset: this.scroll.offset,
       windows: this.windows.map((window) => this.saveWindow(window)),
     };
   }
 
   public load(snapshot: SavedWorkspace) {
     this.selectedId = snapshot.selectedId;
-    this.scrollOffset = snapshot.scrollOffset;
+    this.scroll.offset = snapshot.scrollOffset;
     this.restoredWindowStateById.clear();
     for (const window of snapshot.windows) {
       this.restoredWindowStateById.set(window.id, window);
@@ -1394,7 +875,7 @@ export class Workspace {
       monitor: this.monitor,
       index: this.index,
       selectedId: this.selectedId,
-      scrollOffset: this.scrollOffset,
+      scrollOffset: this.scroll.offset,
       restoredWindowIds: Array.from(this.restoredWindowStateById.keys()),
     });
   }
@@ -1409,5 +890,4 @@ export class Workspace {
       minimized: window.state[WINDOW_STATE_MINIMIZED](),
     };
   }
-
 }

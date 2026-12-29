@@ -1,16 +1,9 @@
 import { COMPOSITOR, type WaylandWindow, read } from "shoji_wm";
 import { WINDOW_MANAGER } from "./wm";
-import { queueBroadcast } from "./ipc";
+import { queueBroadcast } from "../ipc/server";
 import { dockWanted, setDock } from "./dock";
-import { contains } from "../manager/geometry";
-import { WINDOW_STATE_RECT } from "../manager/window-state";
-
-WINDOW_MANAGER.setSwipeSpeed({
-  workspaceScrollFactor: 1.5,
-  workspaceScrollKineticFactor: 1,
-  workspaceSwitchFactor: 1,
-  workspaceSwitchVelocityFactor: 1,
-});
+import { contains } from "../lib/geometry";
+import { WINDOW_STATE_RECT } from "../lib/window-state";
 
 COMPOSITOR.event.onOpen((window) => {
   WINDOW_MANAGER.onOpen(window);
