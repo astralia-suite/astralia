@@ -1,5 +1,5 @@
 import { COMPOSITOR, type DisplayConfigDraft } from "shoji_wm";
-import * as device from "./device";
+import device from "./device";
 
 COMPOSITOR.env.apply({
   QT_QPA_PLATFORM: "wayland;xcb",

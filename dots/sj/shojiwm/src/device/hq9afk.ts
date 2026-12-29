@@ -5,7 +5,7 @@ import {
   type OutputConfigureContext,
 } from "shoji_wm";
 import type { OutputExtendConfigEntry } from "shoji_wm/types";
-import { autoStart, findMonitor, notify } from "../lib/utils";
+import { autoStart, findMonitor, notify, type Device } from "../lib/utils";
 
 // Monitors matched by EDID model, so each keeps its setup on any port.
 const MONITORS: Record<string, OutputExtendConfigEntry> = {
@@ -28,16 +28,15 @@ const MONITORS: Record<string, OutputExtendConfigEntry> = {
   },
 };
 
-export const columns: Record<string, number> = {
+const columns: Record<string, number> = {
   "Odyssey G91F": 4,
   LC34G55T: 3,
   EPM16F60P: 2,
 };
 
-// Monitors the move keybinds skip.
-export const excluded: string[] = ["HYTE Y70ti"];
+const excluded: string[] = ["HYTE Y70ti"];
 
-export function outputs(
+function outputs(
   display: DisplayConfigDraft,
   context: OutputConfigureContext,
 ) {
@@ -51,7 +50,7 @@ export function outputs(
 
 let leftHanded = false;
 
-export function input(draft: InputConfigDraft) {
+function input(draft: InputConfigDraft) {
   draft.global = {
     ...draft.global,
     pointer: { ...draft.global?.pointer, leftHanded },
@@ -66,3 +65,5 @@ COMPOSITOR.key.bind("mouse-hand-toggle", "Super+M", () => {
 });
 
 autoStart(["astralia", "mate", "sunshine"]);
+
+export default { columns, excluded, outputs, input } satisfies Device;

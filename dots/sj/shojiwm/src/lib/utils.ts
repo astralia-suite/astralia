@@ -1,4 +1,18 @@
-import { COMPOSITOR, type OutputInfo } from "shoji_wm";
+import {
+  COMPOSITOR,
+  type DisplayConfigDraft,
+  type InputConfigDraft,
+  type OutputConfigureContext,
+  type OutputInfo,
+} from "shoji_wm";
+
+// What every device/<hostname>.ts must default-export.
+export interface Device {
+  columns: Record<string, number>;   // Tile columns per monitor, by port name or EDID model.
+  excluded: string[];   // Monitors the move keybinds skip.
+  outputs(display: DisplayConfigDraft, context: OutputConfigureContext): void;
+  input(draft: InputConfigDraft): void;
+}
 
 // Show a short desktop notification.
 export function notify(text: string) {

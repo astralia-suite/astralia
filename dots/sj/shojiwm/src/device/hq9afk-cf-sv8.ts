@@ -4,16 +4,15 @@ import {
   type InputConfigDraft,
   type OutputConfigureContext,
 } from "shoji_wm";
-import { autoStart, findMonitor, notify } from "../lib/utils";
+import { autoStart, findMonitor, notify, type Device } from "../lib/utils";
 
-export const columns: Record<string, number> = { "eDP-1": 2 };
+const columns: Record<string, number> = { "eDP-1": 2 };
 
-// Monitors the move keybinds skip.
-export const excluded: string[] = [];
+const excluded: string[] = [];
 
 let mirrored = true;
 
-export function outputs(
+function outputs(
   display: DisplayConfigDraft,
   context: OutputConfigureContext,
 ) {
@@ -44,7 +43,7 @@ export function outputs(
   };
 }
 
-export function input(draft: InputConfigDraft) {
+function input(draft: InputConfigDraft) {
   draft.global = {
     ...draft.global,
     touchpad: { ...draft.global?.touchpad, scrollMethod: "none" },
@@ -59,3 +58,5 @@ COMPOSITOR.key.bind("display-mode-toggle", "Super+P", () => {
 });
 
 autoStart(["astralia", "fcitx5", "mate"]);
+
+export default { columns, excluded, outputs, input } satisfies Device;
