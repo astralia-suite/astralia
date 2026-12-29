@@ -232,7 +232,7 @@ _device_link() { # <session>: path, under the config dir, of a session's device 
     esac
 }
 
-_link_device() { # <session> <config dir>: link this host's device file into the session's config
+_device_src() { # <session>: path of this host's device file, which must exist
     local link src
     link=$(_device_link "$1")
     case "$1" in
@@ -241,7 +241,7 @@ _link_device() { # <session> <config dir>: link this host's device file into the
     esac
     src="$ROOT/dots/$1/$src/$(</etc/hostname).${link##*.}"
     [[ -f "$src" ]] || die "no $1 device file for this host: $src"
-    _link "$src" "$2/$link"
+    echo "$src"
 }
 
 # Modules 
@@ -257,11 +257,12 @@ update_stow() {
         return 0
     fi
 
-    local cfg="$HOME_T/.config" p
+    local cfg="$HOME_T/.config" p device
+    device=$(_device_src "$arg") || exit 1 # before stowing, so a new host is left untouched
     _prune_dead_links "$cfg"
     mkdir -p "$cfg"
     for p in common "$arg"; do _stow_pkg "$ROOT/dots/$p" "$cfg" --ignore='(hypr|shojiwm/src)/device'; done
-    _link_device "$arg" "$cfg"
+    _link "$device" "$cfg/$(_device_link "$arg")"
 
     # home/: .zshrc, .zprofile, .gtkrc-2.0
     _stow_pkg "$ROOT/home" "$HOME_T"
