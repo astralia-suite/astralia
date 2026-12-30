@@ -53,9 +53,6 @@ for k, v in pairs({
 	XCURSOR_THEME = "Keqing",
 	XCURSOR_SIZE = "24",
 
-	-- Unset GTK_IM_MODULE on wayland to avoid conflicts
-	GTK_IM_MODULE = "",
-
 	-- Toolkit
 	XDG_MENU_PREFIX = "arch-",
 	QT_QPA_PLATFORMTHEME = "qt6ct",

@@ -27,12 +27,6 @@ CONNECTIVITY_PKGS=(
     syncthing
 )
 
-INPUT_PKGS=(
-    fcitx5
-    fcitx5-mozc
-    fcitx5-unikey
-)
-
 FONT_PKGS=(
     fontconfig
     noto-fonts-cjk

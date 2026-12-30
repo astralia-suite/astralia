@@ -4,11 +4,6 @@ import device from "./device";
 COMPOSITOR.env.apply({
   QT_QPA_PLATFORM: "wayland;xcb",
   QT_QPA_PLATFORMTHEME: "qt6ct",
-  GTK_IM_MODULE: "",
-  QT_IM_MODULE: "fcitx",
-  XMODIFIERS: "@im=fcitx",
-  SDL_IM_MODULE: "fcitx",
-  GLFW_IM_MODULE: "fcitx",
   ELECTRON_OZONE_PLATFORM_HINT: "wayland",
 });
 COMPOSITOR.env.publish();

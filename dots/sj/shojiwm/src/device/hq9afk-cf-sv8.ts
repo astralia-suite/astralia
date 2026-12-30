@@ -57,6 +57,6 @@ COMPOSITOR.key.bind("display-mode-toggle", "Super+P", () => {
   notify(`Display: ${mirrored ? "Mirrored" : "Extended"}`);
 });
 
-autoStart(["astralia", "fcitx5", "mate"]);
+autoStart(["astralia", "mate"]);
 
 export default { columns, excluded, outputs, input } satisfies Device;
