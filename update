@@ -356,8 +356,38 @@ update_gtk() {
 
 update_bin() { _link_all "$ROOT/scripts"; }
 
+_code_theme() { # Code - OSS theme whose theme.json links to the colours astralia-shell exports
+    local exts="$HOME_T/.vscode-oss/extensions" id=astralia.astralia-theme ver dir tmp
+    local palette="${XDG_STATE_HOME:-$HOME_T/.local/state}/astralia/palette-code.json"
+    command -v code-oss >/dev/null || return 0
+    ver=$(grep -oP '"version": "\K[^"]+' "$ROOT/system/code-theme/package.json")
+    dir="$exts/$id-$ver"
+
+    if ((remove)); then
+        _unlink "$dir/theme.json"
+        if grep -qsF "\"$id\"" "$exts/extensions.json"; then
+            quiet "uninstalling $id" code-oss --extensions-dir "$exts" --uninstall-extension "$id"
+        fi
+        return 0
+    fi
+    # Code ignores folders dropped into extensions/, so it has to install a package
+    if [[ ! -d "$dir" ]] || ! grep -qsF "\"$id\"" "$exts/extensions.json"; then
+        tmp=$(mktemp -d)
+        mkdir "$tmp/extension"
+        cp "$ROOT/system/code-theme/package.json" "$tmp/extension/"
+        echo '{}' >"$tmp/extension/theme.json"
+        bsdtar --format zip -cf "$tmp/theme.vsix" -C "$tmp" extension
+        quiet "installing $id" code-oss --extensions-dir "$exts" --install-extension "$tmp/theme.vsix" --force
+        rm -rf "$tmp"
+        rm -f "$dir/theme.json"
+    fi
+    _link "$palette" "$dir/theme.json"
+}
+
 update_vscode() { # editors must be user-owned so the UI patches can write into them
     local out found=0
+    _code_theme
+    if ((remove)); then return 0; fi
     while IFS= read -r -d '' out; do
         found=1
         [[ -n "$(find "$out" ! -user "$USER" -print -quit 2>/dev/null)" ]] || continue
@@ -565,7 +595,8 @@ Modules:
   cursor              install the $THEME cursor theme
   gtk                 sync gsettings from gtk-3.0/settings.ini
   bin                 link scripts/ into /usr/local/bin       [--remove]
-  vscode              make vscode-based editors user-owned (for UI patches)
+  vscode              make vscode-based editors user-owned (for UI patches),
+                      install the Code - OSS wallpaper theme  [--remove]
   yazi                install and upgrade yazi plugins
   zen                 link Zen userChrome.css, user.js, palette [--remove]
   zram                zram swap config

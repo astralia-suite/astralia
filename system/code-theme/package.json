@@ -1,0 +1,14 @@
+{
+    "name": "astralia-theme",
+    "displayName": "Astralia",
+    "description": "Dark Modern on the wallpaper's backdrop colour, written by astralia-shell",
+    "publisher": "astralia",
+    "version": "0.0.1",
+    "engines": { "vscode": "^1.80.0" },
+    "categories": ["Themes"],
+    "contributes": {
+        "themes": [
+            { "id": "Astralia", "label": "Astralia", "uiTheme": "vs-dark", "path": "./theme.json", "_watch": true }
+        ]
+    }
+}
